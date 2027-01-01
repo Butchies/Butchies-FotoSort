@@ -3,7 +3,7 @@ from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
 import rawpy
 import pillow_heif
-import updates, frame
+import updates, frame, places, time
 from shares import server_only, list_shares
 pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
