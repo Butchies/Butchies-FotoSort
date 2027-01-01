@@ -131,3 +131,98 @@ class TestManual(unittest.TestCase):
                 self.assertIn(gid,app._files[0][1])
                 self.assertEqual(app.manual_person(0,'',None,gid)['faces'],[])
                 self.assertIn(gid,app._files[1][1])
+
+class TestEvent(unittest.TestCase):
+    def test_archive(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            source=root/'Fotos'
+            dest=root/'Ausgabe'
+            dest.mkdir()
+            wedding=source/'Hochzeit'
+            (wedding/'Feier').mkdir(parents=True)
+            (wedding/'text.txt').write_text('ok')
+            for path in (wedding/'a.jpg',wedding/'Feier'/'b.jpg',source/'z.jpg'):
+                Image.new('RGB',(480,320)).save(path)
+            win=Mock()
+            with patch.object(desktop,'CONFIG',root/'preferences.json'),patch.object(desktop,'window',win,create=True):
+                app=desktop.Studio()
+                app.scan(str(source),str(dest),True,False)
+                ids={p.name:i for i,(p,_) in enumerate(app._files)}
+                a,b,z=[ids[n+'.jpg'] for n in 'abz']
+                box=[.1,.2,.3,.4]
+                app.manual_person(a,'Anna',box)
+                app.manual_person(b,'Ben',box)
+                app.manual_person(z,'Ben',box)
+                rows=[[a,'Jena','01.01.2020'],[b,'Jena','02.01.2020']]
+                for mode in (0,3):
+                    self.assertEqual(app._events(rows,mode)[wedding/'Feier'/'b.jpg'],dest/'Jena'/'Hochzeit'/'Feier'/'b.jpg')
+                self.assertIn('2 kopiert',app.export(rows,{},0))
+                archive=source/'Alte Erinnerungen'/'Ausgeblendet'/'Orte'/'Ohne Ort'
+                self.assertFalse(archive.exists())
+                win.create_confirmation_dialog.return_value=False
+                self.assertTrue(app.archive_folder(b,str(wedding))['cancelled'])
+                self.assertTrue(wedding.exists())
+                win.create_confirmation_dialog.return_value=True
+                (archive/'Hochzeit').mkdir(parents=True)
+                self.assertIn('error',app.archive_folder(b,str(wedding)))
+                (archive/'Hochzeit').rmdir()
+                with app._db() as db:
+                    for idx in (a,b,z):
+                        db.execute('INSERT INTO faces VALUES (?,?,?,?,?,?,?)',(idx,'[0,0,20,20]',bytes([idx]),1,1,1,'img'))
+                    db.execute('INSERT INTO face_chosen VALUES (?,?)',(bytes([a]),'img'))
+                r=app.archive_folder(b,str(wedding))
+                self.assertEqual(set(r['removed']),{a,b})
+                self.assertEqual(list(r['names'].values()),['Ben'])
+                self.assertEqual((archive/'Hochzeit'/'text.txt').read_text(),'ok')
+                self.assertTrue((archive/'Hochzeit'/'Feier'/'b.jpg').is_file())
+                self.assertFalse(wedding.exists())
+                with app._db() as db:
+                    self.assertEqual(db.execute('SELECT photo,vector FROM faces').fetchall(),[(0,bytes([z]))])
+                    self.assertFalse(db.execute('SELECT * FROM face_chosen').fetchall())
+                app.restore_library()
+                self.assertIn('0 neu',app.scan(str(source),str(dest),True,False))
+                self.assertEqual(len(app._files),1)
+                self.assertIn('ausgeschlossen',app.scan(str(archive/'Hochzeit'),'',True,False))
+
+    def test_selected_only(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            source=root/'Fotos'
+            source.mkdir()
+            for n in ('a','b','c'):
+                Image.new('RGB',(480,320)).save(source/(n+'.jpg'))
+            win=Mock()
+            with patch.object(desktop,'CONFIG',root/'preferences.json'),patch.object(desktop,'window',win,create=True):
+                app=desktop.Studio()
+                app.scan(str(source),'',True,False)
+                ids={p.name:i for i,(p,_) in enumerate(app._files)}
+                a,b,c=[ids[n+'.jpg'] for n in 'abc']
+                for i in [a,b]:
+                    r=app.manual_person(i,'Anna',[.1,.2,.3,.4])
+                gid=r['faces'][0][0]
+                r=app.manual_person(b,'Ben',[.65,.2,.3,.4])
+                app.annotate(r['names'],[[a,'Jena','03.07.2022'],[b,'Bonn','04.07.2022']])
+                orig=(source/'a.jpg').read_bytes()
+                archive=source/'Alte Erinnerungen'/'Ausgeblendet'
+                win.create_confirmation_dialog.return_value=False
+                self.assertTrue(app.archive_photos([a],gid)['cancelled'])
+                self.assertFalse(archive.exists())
+                win.create_confirmation_dialog.return_value=True
+                out=archive/'Personen'/'Anna'/'Jena'/'03.07.2022'
+                out.mkdir(parents=True)
+                (out/'a.jpg').write_bytes(b'old')
+                r=app.archive_photos([a],gid)
+                self.assertEqual(r['removed'],[a])
+                self.assertEqual((out/'a (2).jpg').read_bytes(),orig)
+                self.assertEqual((out/'a.jpg').read_bytes(),b'old')
+                self.assertTrue((source/'b.jpg').exists())
+                self.assertIn('Anna',r['names'].values())
+                self.assertIn('0 neu',app.scan(str(source),'',True,False))
+                b=next(i for i,(p,_) in enumerate(app._files) if p.name=='b.jpg')
+                r=app.archive_photos([b])
+                self.assertTrue((archive/'Orte'/'Bonn'/'04.07.2022'/'b.jpg').exists())
+                self.assertFalse(r['names'])
+                self.assertEqual(len(app._files),1)

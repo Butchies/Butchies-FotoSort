@@ -76,10 +76,14 @@ def checked_folder(value,label):
     return path
 
 
+def archived_path(path):
+    return any(s.casefold()=='alte erinnerungen' for s in path.parts)
+
+
 def walk_files(root,recursive,failed):
     """Ein gesperrter Ordner auf dem NAS darf nicht den ganzen Scan abbrechen."""
     for folder,dirs,names in os.walk(root,onerror=failed.append):
-        dirs[:]=[d for d in dirs if d!=TRASH]
+        dirs[:]=[d for d in dirs if d!=TRASH and d.casefold()!='alte erinnerungen']
         for name in names:
             yield Path(folder)/name
         if not recursive:
@@ -897,6 +901,8 @@ class Studio:
         try:
             try:
                 root=checked_folder(source,'Fotoordner')
+                if archived_path(root):
+                    return 'Alte Erinnerungen ist vom Scan ausgeschlossen.'
                 target_dir=checked_folder(dest,'Zielordner') if dest.strip() else None
             except ValueError as exc:
                 return str(exc)
@@ -937,7 +943,7 @@ class Studio:
                     try:
                         im=preview(p)
                         day,gps=metadata(p)
-                        row=dict(name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
+                        row=dict(sourceRoot=str(root),name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
                                  day=day,gps=gps,city='',faces=[])
                         thumb=im.copy()
                         thumb.thumbnail((360,265))
@@ -996,15 +1002,252 @@ class Studio:
         except Exception:
             return ''
 
+    def event_folders(self,index):
+        """Auswahl nur innerhalb der erfassten Fotoquelle erlauben."""
+        if type(index) is not int or not 0<=index<len(self._files):
+            return []
+        p=self._files[index][0].parent
+        with self._db() as db:
+            row=db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()
+            if not row:
+                return []
+            item=json.loads(row[0])
+            if item.get('archived') or item.get('deleted'):
+                return []
+            source=Path(item['sourceRoot']) if item.get('sourceRoot') else self._root
+        if not source or not p.is_relative_to(source):
+            return []
+        return [str(d) for d in [p,*p.parents] if d!=source and d.is_relative_to(source)]
+
+    def archive_folder(self,index,folder):
+        """Ganzes Ereignis umbenennen und vollständig aus der aktiven Fotothek nehmen."""
+        if not self._locating.acquire(False):
+            return dict(error='Bitte GPS-Abgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            if folder not in self.event_folders(index):
+                return dict(error='Bitte einen Unterordner der Fotoquelle wählen.')
+            src=Path(folder)
+            with self._db() as db:
+                item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()[0])
+                root=self._archive_base(src,item)/'Orte'
+                cities={d['city'] for path,data in db.execute('SELECT path,data FROM photos')
+                        if Path(path).is_relative_to(src) and (d:=json.loads(data)).get('city') and not d.get('deleted')}
+            city=next(iter(cities)) if len(cities)==1 else ('Mehrere Orte' if cities else 'Ohne Ort')
+            parent=target(root,Path('bild.jpg'),city,'01.01.2000').parent.parent
+            dst=parent/src.name
+            if (not src.is_dir() or src.resolve()!=src or parent.resolve()!=parent
+                    or archived_path(src) or CONFIG.resolve().is_relative_to(src)
+                    or BASE.resolve().is_relative_to(src)):
+                return dict(error='Ordner nicht erreichbar, geschützt oder verknüpft.')
+            if os.path.lexists(dst):
+                return dict(error='Ziel existiert bereits. Es wird nichts überschrieben.')
+            if not window.create_confirmation_dialog(NAME,
+                    'Gesamten Originalordner mit ALLEN Dateien und Unterordnern verschieben?\n'
+                    f'Von: {src}\nNach: {dst}\nAuch nicht eingelesene Dateien werden verschoben. '
+                    'Zuordnungen zu diesen Fotos werden aus der Fotothek entfernt.'):
+                return dict(cancelled=True)
+            indices={i for i,(path,_) in enumerate(self._files) if path.is_relative_to(src)}
+            return self._move_to_archive({src:dst},indices)
+        except Exception as exc:
+            return dict(error=str(exc))
+        finally:
+            self._busy.release()
+            self._locating.release()
+
+    def _archive_base(self,path,item):
+        source=Path(item['sourceRoot']) if item.get('sourceRoot') else self._root
+        if not source or not path.is_relative_to(source) or archived_path(source):
+            raise ValueError('Bitte zuerst die passende Fotoquelle öffnen.')
+        return source/'Alte Erinnerungen'/'Ausgeblendet'
+
+    def _archive_plan(self,db,indices,person):
+        names=self._state(db,'names',{})
+        private=self._hidden(db)['names'] if not self._unlocked else []
+        plan={}
+        taken=set()
+        shared=0
+        for i in dict.fromkeys(indices):
+            row=db.execute('SELECT path,data FROM photos WHERE id=?',(i,)).fetchone()
+            if not row:
+                raise ValueError('Fotothek geändert.')
+            path=Path(row[0])
+            data=json.loads(row[1])
+            groups={f[0] for f in data['faces']}
+            if data.get('deleted') or any(names.get(str(g),'').strip().lower() in private for g in groups):
+                raise ValueError('Foto nicht verfügbar.')
+            if not path.is_file() or path.resolve()!=path:
+                raise ValueError('Datei fehlt oder ist verknüpft: '+str(path))
+            root=self._archive_base(path,data)
+            if person is not None:
+                name=names.get(str(person),'').strip()
+                if not name or person not in groups:
+                    raise ValueError('Bitte eine gemeinsame benannte Person wählen.')
+                root=target(root/'Personen',Path('x.jpg'),name,'01.01.2000').parent.parent
+                shared+=int(len(groups)>1)
+            else:
+                root=root/'Orte'
+            city=data.get('city') or 'Ohne Ort'
+            day=data.get('day') or ''
+            out=target(root,path,city,day or '01.01.2000')
+            if not day:
+                out=root/city.strip().rstrip('. ')/'Ohne Datum'
+                if path.suffix.lower() in RAW:
+                    out/='RAW'
+                out/=path.name
+            n=1
+            base=out
+            while out in taken or os.path.lexists(out):
+                n+=1
+                out=base.with_name(f'{path.stem} ({n}){path.suffix}')
+            taken.add(out)
+            plan[path]=out
+        return plan,shared
+
+    def archive_photos(self,indices,person=None):
+        if not self._locating.acquire(False):
+            return dict(error='Bitte GPS-Abgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            with self._db() as db:
+                plan,shared=self._archive_plan(db,indices,person)
+            if not plan:
+                return dict(error='Bitte Fotos auswählen.')
+            summary='\n'.join(str(p) for p in list(plan.values())[:4])
+            extra=f'\nDavon {shared} Gruppenbilder. Sie verschwinden auch bei den anderen Personen.' if shared else ''
+            if not window.create_confirmation_dialog(NAME,
+                    f'{len(plan)} Originaldateien verschieben und aus der Fotothek entfernen?{extra}\n'
+                    f'Zuordnungen zu diesen Fotos werden entfernt. Zielvorschau:\n{summary}'):
+                return dict(cancelled=True)
+            return self._move_to_archive(plan,set(indices))
+        except Exception as exc:
+            return dict(error=str(exc))
+        finally:
+            self._busy.release()
+            self._locating.release()
+
+    def _move_to_archive(self,plan,indices):
+        moved=[]
+        removed=[]
+        remaining=[]
+        try:
+            with self._db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                affected=set()
+                live=set()
+                names=self._state(db,'names',{})
+                for i,path,data in db.execute('SELECT id,path,data FROM photos ORDER BY id').fetchall():
+                    path=Path(path)
+                    item=json.loads(data)
+                    groups={f[0] for f in item['faces']}
+                    if i in indices:
+                        removed.append(i)
+                        affected.update(groups)
+                        db.execute('DELETE FROM face_chosen WHERE vector IN (SELECT vector FROM faces WHERE photo=?)',(i,))
+                        db.execute('DELETE FROM faces WHERE photo=?',(i,))
+                        db.execute('DELETE FROM photos WHERE id=?',(i,))
+                    else:
+                        if not item.get('deleted'):
+                            live.update(groups)
+                        new=len(remaining)
+                        if new!=i:
+                            db.execute('UPDATE photos SET id=? WHERE id=?',(new,i))
+                            db.execute('UPDATE faces SET photo=? WHERE photo=?',(new,i))
+                        remaining.append((path,groups))
+                db.execute('DELETE FROM face_chosen WHERE NOT EXISTS (SELECT 1 FROM faces WHERE faces.vector=face_chosen.vector)')
+                if set(removed)!=indices:
+                    raise ValueError('Fotothek geändert. Bitte neu öffnen.')
+                for g in affected:
+                    db.execute('DELETE FROM face_covers WHERE grp=?',(g,))
+                    if g not in live:
+                        names.pop(str(g),None)
+                self._set_state(db,'names',names)
+                keep={v.strip().lower() for v in names.values()}
+                self._set_state(db,'own',[n for n in self._state(db,'own',[]) if n in keep])
+                for src,dst in plan.items():
+                    if os.path.lexists(dst) or src.resolve()!=src or dst.parent.resolve()!=dst.parent:
+                        raise ValueError('Pfad geändert. Vorgang abgebrochen.')
+                    dst.parent.mkdir(parents=True,exist_ok=True)
+                    if dst.parent.resolve()!=dst.parent or os.path.lexists(dst):
+                        raise ValueError('Archivziel nicht mehr verfügbar.')
+                    src.rename(dst)
+                    moved.append((src,dst))
+        except Exception:
+            failures=[]
+            for src,dst in reversed(moved):
+                try:
+                    if os.path.lexists(src):
+                        raise FileExistsError(str(src))
+                    dst.rename(src)
+                except OSError:
+                    failures.append(str(dst))
+            if failures:
+                raise ValueError('Bitte diese Archivdateien prüfen: '+' · '.join(failures))
+            raise
+        self._files=remaining
+        return dict(removed=removed,names=names,path=str(next(iter(plan.values()))))
+
+    def _events(self,selected,mode):
+        """Pro gemeinsamem Ereignis genau ein Ziel, unabhängig von EXIF-Tagen."""
+        events={}
+        if mode not in (0,3):
+            return events
+        for index,city,day in selected:
+            path=self._files[index][0]
+            source=self._root
+            if not path.is_relative_to(source):
+                with self._db() as db:
+                    row=db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()
+                if row and json.loads(row[0]).get('sourceRoot'):
+                    source=Path(json.loads(row[0])['sourceRoot'])
+            if not path.is_relative_to(source):
+                if mode==3:
+                    raise ValueError('Bitte zuerst die passende Fotoquelle öffnen.')
+                continue
+            chain=[source]
+            for part in path.parent.relative_to(source).parts:
+                chain.append(chain[-1]/part)
+            event=next((d for d in chain if 'hochzeit' in d.name.casefold()),None)
+            if event is None and mode==3:
+                event=chain[min(1,len(chain)-1)]
+            if event:
+                events.setdefault(event,[]).append((path,city.strip()))
+        plan={}
+        for event,rows in events.items():
+            cities={city.casefold():city for _,city in rows if city}
+            if len(cities)>1:
+                raise ValueError('Mehrere Orte für '+event.name+'. Bitte der Auswahl einen gemeinsamen Ort zuordnen.')
+            city=next(iter(cities.values()),'Ohne Ort')
+            root=target(self._dest,Path('bild.jpg'),city,'01.01.2000').parent.parent
+            for path,_ in rows:
+                out=root/event.name/path.relative_to(event)
+                if archived_path(out) or not out.resolve().is_relative_to(self._dest):
+                    raise ValueError('Ungültiger Zielordner')
+                plan[path]=out
+        return plan
+
     def export(self,selected,names,mode):
         if not self._busy.acquire(False):
             return 'Bitte Scan abwarten'
         try:
             if not self._dest or not self._root or self._dest.is_relative_to(self._root):
                 return 'Ziel außerhalb der Quelle wählen'
+            if archived_path(self._dest):
+                return 'Alte Erinnerungen ist nur zum Ausblenden vorgesehen. Bitte ein anderes Kopierziel wählen.'
+            try:
+                events=self._events(selected,mode)
+            except (ValueError,OSError) as exc:
+                return str(exc)
             plan=set()
             for index,city,day in selected:
                 p,groups=self._files[index]
+                if p in events:
+                    plan.add((p,events[p]))
+                    continue
                 folders=[self._dest]
                 if mode:
                     folders=[]
@@ -1026,8 +1269,8 @@ class Studio:
                             place=target(folder,p,city or 'Ohne Ort','01.01.2000').relative_to(folder).parts[0]
                             out=folder/place/(day.strip() and datetime.strptime(day,'%d.%m.%Y').strftime('%d.%m.%Y') or 'Ohne Datum')
                             out=(out/'RAW' if p.suffix.lower() in RAW else out)/p.name
-                    if not out.resolve().is_relative_to(self._dest):
-                        raise ValueError('Ungültiger Zielordner')
+                    if archived_path(out) or not out.resolve().is_relative_to(self._dest):
+                        return 'Ungültiger Zielordner'
                     plan.add((p,out))
             if not plan:
                 return 'Fotos auswählen'

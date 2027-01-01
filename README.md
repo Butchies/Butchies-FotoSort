@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.10.2 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.10.3 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -94,3 +94,10 @@ Nach Einrichtung des ersten Fotoordners öffnet sich die persönliche Startseite
 Rechtsklick auf ein Foto → Person markieren. Rahmen aufziehen, Namen auswählen oder eingeben. Im gleichen Dialog lassen sich manuelle Markierungen einzeln entfernen. Die Zuordnung bleibt beim Neugruppieren erhalten und dient der Sortierung, ohne ein neues KI-Modell zu trainieren.
 
 Rechtsklick → Ort zuordnen für ein Foto, eine Auswahl oder eine Ordnerkachel. Ordner umfassen direkt enthaltene sichtbare Fotos ohne Unterordner, unabhängig vom Suchfilter. Vorhandene Orte nur auf Wunsch ersetzen. Keine Änderung der Bilddateien.
+
+## 0.10.3 • Ereignisse und Archiv
+„Ort → Ordner“ erhält ab dem ersten Unterordner die vorhandene Struktur der ausgewählten Bilder, inklusive RAW. Bei „Hochzeit“ im Ordnernamen beginnt die Struktur ab diesem Ereignisordner, auch bei „Ort → Datum“. Mehrere Zielorte erfordern eine gemeinsame Zuordnung.
+
+Rechtsklick auf eine Ordnerkachel → Ordner ausblenden. Bei Unterordnern kann vor der Bestätigung der gesamte Ereignisordner gewählt werden. Das verschiebt den Originalordner mit sämtlichen Dateien unterhalb der Fotoquelle nach Alte Erinnerungen / Ausgeblendet / Orte / Ort / Ereignis und entfernt die enthaltenen Bilder und Gesichtsdaten aus dem aktiven Katalog. Der Stammordner einer Quelle ist geschützt. Der Archivordner wird beim Scannen übersprungen und ist kein normales Kopierziel. Zum erneuten Import den Ordner im Explorer aus dem Archiv verschieben und neu scannen. Verschieben auf demselben Laufwerk erzeugt keine zweite Sicherungskopie.
+
+Rechtsklick auf ausgewählte Fotos → Auswahl ausblenden. Als Ablage stehen unter Alte Erinnerungen / Ausgeblendet die Bereiche Personen / Name / Ort / Datum und Orte / Ort / Datum zur Wahl. RAW liegt im Unterordner RAW. Bei gleichen Dateinamen wird eine Nummer ergänzt. Nur eine gemeinsame benannte Person kann für die Auswahl gewählt werden. Gruppenfotos werden nur einmal verschoben und verlassen damit alle aktiven Gruppen. Die reine Anzeigesperre mit Passwort verschiebt keine Dateien. Die Archivdateien sind im Explorer sichtbar.
