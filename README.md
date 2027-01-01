@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.8.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.9.0 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -71,7 +71,7 @@ Wird nur `\\NAS` ohne Freigabe eingegeben, zeigt „Fotothek erstellen“ die vo
 ## 0.6.0 • Personenerkennung
 Pro Person werden bis zu 20 Ansichten gemerkt. Gleicher Name vereint Gruppen. „Doppelte Personen zusammenführen“ steht unter Einstellungen → Personen. Farblose Steingesichter werden übersprungen; andere Statuen markiert man im Namensdialog als „keine Person“.
 Rechtsklick auf Fotos: „Löschen“ verschiebt sie in `_FotoSort_Papierkorb` neben dem Original. Rechtsklick auf eine benannte Person: ausblenden mit Passwort (nur im Programm, kein Schutz der Dateien auf dem NAS). „Alle Personen neu erkennen“ behält vergebene Namen.
-Fotos mit GPS-Daten erhalten den Ortsnamen über OpenStreetMap (dafür werden die Koordinaten übertragen). Von Hand eingetragene Orte bleiben. Kartendaten © OpenStreetMap-Mitwirkende.
+Nach Aktivierung der Online-Ortssuche in den Einstellungen erhalten Fotos mit GPS-Daten den Ortsnamen über OpenStreetMap (dafür werden die Koordinaten übertragen). Von Hand eingetragene Orte bleiben. Kartendaten © OpenStreetMap-Mitwirkende.
 Rechtsklick: „Daten neu abgleichen“ liest Datum und GPS neu und sucht neue Fotos. „Ort als GPS in Datei eintragen“ schreibt die Ortsmitte in JPG-Dateien ohne GPS; Bild, Aufnahmedatum und übrige Angaben bleiben.
 
 ## Ort per KI (offline)
@@ -79,3 +79,10 @@ Für Fotos ohne GPS: Gebäude (Vergleich mit eigenen Fotos, deren Ort bekannt is
 
 ## 0.8.0 • Erst scannen, dann sortieren
 Zuerst werden alle Gesichter aller Fotos gespeichert, danach gemeinsam zu Personen sortiert (`cluster.py`). Nur klare, direkt sichtbare Gesichter bilden Personen, und nur wenn sie auf mindestens 4 Fotos vorkommen (einstellbar unter Einstellungen → Personen, Neusortieren ohne neuen Scan). Als Titelbild wird das beste „Passbild“ genommen; per Rechtsklick auf die Person → „Titelbild wählen“ selbst bestimmbar. Bestehende Bibliotheken einmal „Nur Personen neu scannen“ oder „Alles neu einscannen“.
+
+## 0.9.0 • Personen, Orte und Suche
+[Amazon Photos](https://digprjsurvey.amazon.com/csad/help/node/G3BC9SVPPEVSB9T8?theme=light) beschreibt Gruppen ähnlicher Gesichter und [kombinierte Suchfunktionen](https://digprjsurvey.amazon.com/csad/help/node/GLSS4222BAQWWB3S). Die Hilfeseiten nennen keine konkreten Gesichtserkennungsmodelle. FotoSort verwendet lokal YuNet und SFace. Eine Gleichwertigkeit der Trefferquoten wurde nicht gemessen.
+
+- Suche z. B. nach „Anna Jena 2025“ in beliebiger Reihenfolge. Alle Begriffe müssen in den Bilddaten vorkommen.
+- Bei ähnlich starken Treffern für zwei Namen bleibt die Zuordnung offen. Schwächere Gesichter erhalten keinen Ersatznamen, wenn der beste Treffer im Bild bereits vergeben ist.
+- Ortsvorschläge berücksichtigen auch den direkten Ordnernamen. Ohne nahe Referenz innerhalb von drei Stunden genügen mindestens drei übereinstimmende Aufnahmen desselben Tages. Bei widersprüchlichen Quellen entfällt der Vorschlag. Neue Vorschläge übernehmen keine Koordinaten eines anderen Fotos. Das Schreiben von GPS bleibt ein eigener Schritt.

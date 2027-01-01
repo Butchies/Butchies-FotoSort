@@ -75,6 +75,16 @@ def cluster(vectors, photos, labels):
     return done
 
 
+MARGIN = 0.06
+
+
+def ambiguous(scores):
+    if len(scores) < 2:
+        return False
+    second, best = np.partition(scores, -2)[-2:]
+    return second >= LINK and best - second < MARGIN
+
+
 def group_faces(faces, ignored=(), min_photos=4):
     """Personen aus allen Gesichtern. faces: dict(photo, vector, good, usable, label).
 
@@ -84,6 +94,18 @@ def group_faces(faces, ignored=(), min_photos=4):
     valid = [i for i, f in enumerate(faces)
              if f['label'] or not len(ignored) or max(float(f['vector'] @ v) for v in ignored) < IGNORE]
     seeds = [i for i in valid if faces[i]['good'] or faces[i]['label']]
+    # Nicht schon beim ersten Zusammenschluss zwischen ähnlichen Namen raten.
+    anchors = {}
+    for i in seeds:
+        if faces[i]['label']:
+            anchors.setdefault(faces[i]['label'], []).append(faces[i]['vector'])
+    uncertain = set()
+    if len(anchors) > 1:
+        refs = np.array([np.mean(v, axis=0) for v in anchors.values()])
+        refs /= np.maximum(np.linalg.norm(refs, axis=1, keepdims=True), 1e-9)
+        uncertain = {i for i in seeds if not faces[i]['label']
+                     and ambiguous(refs @ faces[i]['vector'])}
+        seeds = [i for i in seeds if i not in uncertain]
     groups = [[seeds[i] for i in group] for group in cluster(
         [faces[i]['vector'] for i in seeds], [faces[i]['photo'] for i in seeds],
         [faces[i]['label'] for i in seeds])]
@@ -95,15 +117,17 @@ def group_faces(faces, ignored=(), min_photos=4):
     centers /= np.maximum(np.linalg.norm(centers, axis=1, keepdims=True), 1e-9)
     inside = {i for g in persons for i in g}
     taken = [{faces[i]['photo'] for i in g} for g in persons]
+    candidates = []
     for i in valid:
-        if i in inside or not faces[i]['usable']:
+        if i in inside or i in uncertain or not faces[i]['usable']:
             continue
         similar = centers @ faces[i]['vector']
-        for k in np.argsort(-similar):
-            if similar[k] < ATTACH:
-                break
-            if faces[i]['photo'] not in taken[k]:
-                persons[k].append(i)
-                taken[k].add(faces[i]['photo'])
-                break
+        k = int(np.argmax(similar))
+        if similar[k] >= ATTACH and not ambiguous(similar):
+            candidates.append((-float(similar[k]), i, k))
+    # Bei mehreren Gesichtern im Foto bekommt der stärkste Treffer den Platz.
+    for _, i, k in sorted(candidates):
+        if faces[i]['photo'] not in taken[k]:
+            persons[k].append(i)
+            taken[k].add(faces[i]['photo'])
     return sorted(persons, key=len, reverse=True)

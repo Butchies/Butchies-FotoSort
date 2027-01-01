@@ -28,14 +28,15 @@ class TestPlaces(unittest.TestCase):
                     patch.object(places, 'lookup', return_value='Jena') as lookup:
                 app = desktop.Studio()
                 app.scan(str(root/'F'), '', True, False)
+                self.assertEqual(app.locate(), '')
+                lookup.assert_not_called()
+                app.preferences(False,False,0,210,True,'contain',True)
                 self.assertEqual(app.locate(), '1 Orte aus GPS ergänzt')
                 self.assertEqual(app.locate(), '')
                 self.assertEqual(lookup.call_count, 1)
                 self.assertIn('setCity(0, "Jena")'.replace(', ', ','), [c.args[0] for c in desktop.window.evaluate_js.call_args_list])
 
-    def test_live_service(self):
-        try:
-            name = places.lookup(50.927, 11.586)
-        except OSError as exc:
-            self.skipTest(f'OpenStreetMap nicht erreichbar: {exc}')
-        self.assertEqual(name, 'Jena')
+    def test_response(self):
+        import io
+        opener = Mock(return_value=io.BytesIO(b'{"address":{"city":"Jena"}}'))
+        self.assertEqual(places.lookup(50.927, 11.586, opener), 'Jena')

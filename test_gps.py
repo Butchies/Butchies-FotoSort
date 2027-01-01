@@ -46,5 +46,8 @@ class TestGps(unittest.TestCase):
                 app.scan(str(root/'F'), '', True, False)
                 self.assertTrue(app.add_gps([0])['error'])
                 app.annotate({}, [[0, 'Jena', '04.05.2019']])
+                self.assertTrue(app.add_gps([0])['error'])
+                places.find.assert_not_called()
+                app.preferences(False,False,0,210,True,'contain',True)
                 self.assertIn(0, app.add_gps([0])['written'])
                 self.assertEqual(app.resync()['missing'], 0)

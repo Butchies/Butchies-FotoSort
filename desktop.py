@@ -118,7 +118,7 @@ class Studio:
         self._message='Noch nicht geprüft'
         self._locating=threading.Lock()
         self._unlocked=False
-        self._prefs=dict(auto=True,small=False,mode=0,size=210,adaptive=True,fit="contain")
+        self._prefs=dict(online=False,auto=True,small=False,mode=0,size=210,adaptive=True,fit="contain")
         try:
             self._prefs.update(json.loads(CONFIG.read_text('utf8')))
         except (OSError,ValueError):
@@ -227,10 +227,14 @@ class Studio:
             if not todo:
                 return dict(error='Nichts einzutragen: Es braucht JPG-Fotos mit Ort und ohne GPS.')
             names=sorted({item['city'] for _,_,item in todo if not item.get('geo')})
+            if names and not self._prefs['online']:
+                return dict(error='Für die Ortsmitte bitte die Online-Ortssuche in den Einstellungen aktivieren.')
             points={}
             try:
                 for name in names:
                     time.sleep(1.1)
+                    if not self._prefs['online']:
+                        return dict(error='Online-Ortssuche deaktiviert.')
                     points[name]=places.find(name)
             except (OSError,ValueError) as exc:
                 return dict(error=f'Orte konnten nicht abgefragt werden: {exc}')
@@ -283,7 +287,7 @@ class Studio:
                     image=preview(path)
                     return image,offline.features(image,[f[1:5] for f in item['faces']],item['w'])
                 buildings=offline.Buildings()
-                times=[]
+                times={}
                 per_city={}
                 status('Lerne bekannte Orte …')
                 for idx,path,item in rows:
@@ -295,7 +299,7 @@ class Studio:
                     value=(item['city'],list(point) if point else item.get('geo'),item['name'])
                     when=offline.taken(path)
                     if when:
-                        times.append((when,value))
+                        times.setdefault(when.date(),[]).append((when,value))
                     # höchstens 40 Vergleichsbilder je Ort
                     if per_city.get(item['city'],0)<40:
                         try:
@@ -316,14 +320,17 @@ class Studio:
                         if metadata(path)[1]:     # hat inzwischen GPS
                             continue
                         image,found=load(path,item)
-                        suggest=None
+                        when=offline.taken(path)
+                        hint=offline.nearby(when,times.get(when.date(),[])) if when else None
                         hit=buildings.find(found)
-                        if hit:
-                            suggest=dict(city=hit[0],geo=hit[1],why='Gebäude wie auf '+hit[2])
-                        if not suggest and signs and (hit:=signs.find(image)):
-                            suggest=dict(city=hit[0],geo=hit[1],why='Schild: '+hit[2])
-                        if not suggest and (hit:=offline.nearest_in_time(offline.taken(path),times)):
-                            suggest=dict(city=hit[0],geo=hit[1],why='Zeit: kurz bei '+hit[2])
+                        folder=signs.match(path.parent.name) if signs else None
+                        sign=None
+                        if signs:
+                            try:
+                                sign=signs.find(image)
+                            except Exception as exc:
+                                error=f'Schilder teilweise nicht lesbar: {exc}'
+                        suggest=offline.proposal(hit,sign,folder,hint)
                     except Exception:
                         continue
                     if suggest:
@@ -372,8 +379,12 @@ class Studio:
             for idx,(lat,lon) in todo:
                 key=f'{lat:.2f},{lon:.2f}'   # etwa 1 km: spart Anfragen
                 if key not in known:
+                    if not self._prefs['online']:
+                        continue
                     try:
                         time.sleep(1.1)
+                        if not self._prefs['online']:
+                            break
                         known[key]=places.lookup(lat,lon)
                         failures=0
                     except (OSError,ValueError) as exc:
@@ -395,7 +406,7 @@ class Studio:
                     db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
                 found+=1
                 window.evaluate_js(f'setCity({idx},{json.dumps(name)})')
-            return f'{found} Orte aus GPS ergänzt' if todo else ''
+            return f'{found} Orte aus GPS ergänzt' if found else ''
         finally:
             self._locating.release()
 
@@ -730,8 +741,8 @@ class Studio:
             # Gleicher Name = gleiche Person
             return self._merge(db,dict(names))
 
-    def preferences(self,auto,small,mode,size,adaptive,fit):
-        self._prefs=dict(auto=bool(auto),small=bool(small),mode=int(mode),size=max(100,min(360,int(size))),
+    def preferences(self,auto,small,mode,size,adaptive,fit,online=False):
+        self._prefs=dict(online=bool(online),auto=bool(auto),small=bool(small),mode=int(mode),size=max(100,min(360,int(size))),
                          adaptive=bool(adaptive),fit="cover" if fit=="cover" else "contain")
         CONFIG.parent.mkdir(parents=True,exist_ok=True)
         CONFIG.write_text(json.dumps(self._prefs),'utf8')

@@ -1,6 +1,6 @@
 # Übergabe für andere KI-Assistenten
 
-Stand: 01.01.2027 · Version 0.8.0
+Stand: 01.01.2027 · Version 0.9.0
 Übernommen ab Commit `0c59201` (0.5.2). Alles danach stammt von Claude (KI).
 Vollständiger Unterschied: `git diff 0c59201..HEAD`
 
@@ -15,6 +15,7 @@ Vollständiger Unterschied: `git diff 0c59201..HEAD`
 | 0.6.0 | Orte ohne GPS offline (Gebäude, Schilder, Zeitnähe). Google Vision wurde wieder entfernt (kostet Zahlungsdaten) | offline.py |
 | 0.7.0 | „Alles neu einscannen“, Personeneigenschaften, eigener Personenordner | desktop.py, studio.html |
 | 0.8.0 | Personen in zwei Phasen: erst alle scannen, dann gemeinsam sortieren; Passbild-Titelbild und eigene Auswahl | cluster.py (neu), fotosort.py, desktop.py, studio.html |
+| 0.9.0 | Mehrwortsuche, mehrdeutige Gesichter offenlassen, Tagesabgleich, GPS-Onlinesuche optional | cluster.py, offline.py, desktop.py, studio.html |
 
 ## Personenerkennung (seit 0.8.0)
 

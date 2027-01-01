@@ -87,3 +87,15 @@ class TestOwnFolder(unittest.TestCase):
                 self.assertEqual(app.own_folders(), ['anna'])
                 app.set_own_folder('Anna', False)
                 self.assertEqual(app.own_folders(), [])
+
+class TestAmbiguity(unittest.TestCase):
+    def test_rivals(self):
+        def face(photo, v, label='', good=True):
+            return dict(photo=photo, vector=v, good=good, usable=True, label=label)
+        known = [face(1, unit(1), 'anna'), face(2, unit(0, 1), 'ben')]
+        for good in (True, False):
+            groups = group_faces(known+[face(3, unit(1, 1), good=good)])
+            self.assertEqual(sorted(groups), [[0], [1]])
+        groups = group_faces(known+[face(3, unit(1, .6), good=False),
+                                    face(3, unit(1, .1), good=False)])
+        self.assertEqual(groups, [[0, 3], [1]])

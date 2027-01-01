@@ -52,3 +52,22 @@ class TestOffline(unittest.TestCase):
                 result = app.ai_places()
                 self.assertEqual([(s['name'], s['city']) for s in result['suggestions']], [('b.jpg', 'Jena')])
                 self.assertEqual(app.apply_places([ids['b.jpg']], []), {ids['b.jpg']: 'Jena'})
+
+class TestEvidence(unittest.TestCase):
+    def test_day(self):
+        def at(hour):
+            return datetime(2026, 12, 31, hour)
+        refs = [(at(h), 'Jena') for h in (8, 9, 10)]
+        self.assertEqual(offline.nearest_in_time(at(19), refs), 'Jena')
+        refs.append((at(23), 'Weimar'))
+        self.assertIsNone(offline.nearest_in_time(at(19), refs))
+        self.assertIsNone(offline.nearest_in_time(datetime(2027, 1, 1), refs))
+        self.assertIsNone(offline.nearest_in_time(at(10), refs+[(at(11), 'Erfurt')]))
+
+    def test_sources(self):
+        known = ('Jena', [50.9, 11.6], 'a.jpg')
+        self.assertIsNone(offline.proposal(known, None, ('Weimar', []), None))
+        result = offline.proposal(None, None, ('Jena', []), (known, 4, False))
+        self.assertIsNone(result['geo'])
+        self.assertIn('Ordner', result['why'])
+        self.assertIn('Gleicher Tag', result['why'])
