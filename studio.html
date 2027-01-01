@@ -149,6 +149,35 @@ async function resyncData(){
  }finally{busy=false;loading=false;openButton();el('status').textContent=photos.length+' Fotos'}
  await refreshLibrary();notice(message);await locatePlaces()
 }
+async function aiPlaces(){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ busy=true;el('open').textContent='Stopp'
+ let result
+ try{result=await api.ai_places()}finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
+ if(result.error)notice(result.error)
+ const list=result.suggestions||[]
+ if(!list.length){if(!result.error)notice('Keine neuen Vorschläge');return}
+ dialog('KI-Vorschläge prüfen')
+ const boxes=list.map(s=>{
+  const row=make('label',panel),cb=make('input',row),img=make('img',row)
+  cb.type='checkbox';cb.checked=s.why.startsWith('Gebäude');img.src=s.thumb;img.style.width='90px'
+  row.append(s.city+' · '+s.why+' · '+s.name);return [s.index,cb]
+ })
+ const finish=async()=>{
+  const done=await api.apply_places(boxes.filter(b=>b[1].checked).map(b=>b[0]),boxes.filter(b=>!b[1].checked).map(b=>b[0]))
+  for(const [i,city] of Object.entries(done))photos[i].city=city
+  el('modal').close();await refreshLibrary();notice(Object.keys(done).length+' Orte übernommen')
+ }
+ action('Angehakte übernehmen, Rest verwerfen',finish)
+}
+async function keySettings(){
+ make('p',panel,'Ort per KI (Google Cloud Vision): Nur Fotos ohne GPS und ohne Ort werden nach deiner Bestätigung hochgeladen.')
+ const saved=await api.has_key()
+ const input=field('API-Schlüssel',''),msg=make('p',panel,saved?'Schlüssel ist gespeichert.':'Noch kein Schlüssel gespeichert.')
+ input.type='password'
+ action('Schlüssel speichern',async()=>{await api.set_key(input.value);msg.textContent=input.value.trim()?'Schlüssel gespeichert.':'Schlüssel entfernt.';input.value=''})
+ action('Orte per KI bestimmen',()=>{el('modal').close();aiPlaces()})
+}
 async function refreshLibrary(){
  covers=await api.covers();hidden=await api.hidden()
  Array.from(strip.children).forEach((b,i)=>b.hidden=!isShown(i))
@@ -304,7 +333,7 @@ function settings(tab=2){
  let b=make('button',nav,label);b.insertAdjacentHTML('afterbegin',icon(['photo','pen','folder','copy','refresh','photo'][i]))
  b.onclick=()=>{panel.replaceChildren();for(let x of nav.children)x.classList.toggle('active',x===b)
  if(i===0){toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',()=>{el('modal').close();edit()});action('Doppelte Personen zusammenführen',()=>{el('modal').close();mergePeople()});action('Alle Personen neu erkennen (dauert)',()=>{el('modal').close();rebuildPeople()})}
- if(i===1){make('p',panel,'GPS: '+(photos[current]?.gps||'–'));action('Ort und Datum bearbeiten',()=>{el('modal').close();edit()})}
+ if(i===1){make('p',panel,'GPS: '+(photos[current]?.gps||'–'));action('Ort und Datum bearbeiten',()=>{el('modal').close();edit()});keySettings()}
  if(i===2){let sel=el('mode').cloneNode(true);sel.removeAttribute('id');sel.removeAttribute('onchange');sel.selectedIndex=prefs.mode;panel.append(sel);make('p',panel,'✓  JPG im Zielordner');make('p',panel,'✓  RAW im Unterordner RAW');let ex=make('p',panel);ex.className='amber';sel.onchange=()=>{ex.textContent='Vorschau     '+['Jena / 14.06.2024 / RAW','Martin / Jena / 14.06.2024 / RAW','Martin / RAW'][sel.selectedIndex]};sel.onchange();action('Speichern',()=>{el('mode').selectedIndex=sel.selectedIndex;savePrefs();el('modal').close()})}
  if(i===3)targetSettings()
  if(i===5)appearance()
@@ -457,6 +486,7 @@ function showMenu(e){
  }
  if(hidden.set)item(hidden.unlocked?'Ausgeblendete verbergen':'Ausgeblendete anzeigen','',toggleHidden)
  item('Daten neu abgleichen','',resyncData)
+ item('Orte per KI bestimmen (ohne GPS)','',aiPlaces)
  item('Ordner öffnen …','Strg+O',()=>scan(false))
  item('Einstellungen','',()=>settings(5))
  menu.hidden=false

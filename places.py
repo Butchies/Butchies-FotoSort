@@ -51,3 +51,14 @@ def find(name, opener=urllib.request.urlopen):
     with opener(request, timeout=15) as answer:
         found = json.load(answer)
     return (float(found[0]['lat']), float(found[0]['lon'])) if found else None
+
+
+def settlement(text, opener=urllib.request.urlopen):
+    """Gibt den Ort zurück, wenn der Text genau ein Ortsname ist."""
+    query = urllib.parse.urlencode(dict(format='jsonv2', q=text, limit=1, featureType='settlement'))
+    request = urllib.request.Request(URL.replace('reverse', 'search')+query,
+                                     headers={'User-Agent': AGENT, 'Accept-Language': 'de'})
+    with opener(request, timeout=15) as answer:
+        found = json.load(answer)
+    if found and found[0].get('name', '').casefold() == text.casefold():
+        return re.sub(r'[<>:"/\\|?*\x00-\x1f]', '-', found[0]['name'])

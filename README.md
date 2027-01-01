@@ -73,3 +73,6 @@ Pro Person werden bis zu 20 Ansichten gemerkt. Gleicher Name vereint Gruppen. �
 Rechtsklick auf Fotos: „Löschen“ verschiebt sie in `_FotoSort_Papierkorb` neben dem Original. Rechtsklick auf eine benannte Person: ausblenden mit Passwort (nur im Programm, kein Schutz der Dateien auf dem NAS). „Alle Personen neu erkennen“ behält vergebene Namen.
 Fotos mit GPS-Daten erhalten den Ortsnamen über OpenStreetMap (dafür werden die Koordinaten übertragen). Von Hand eingetragene Orte bleiben. Kartendaten © OpenStreetMap-Mitwirkende.
 Rechtsklick: „Daten neu abgleichen“ liest Datum und GPS neu und sucht neue Fotos. „Ort als GPS in Datei eintragen“ schreibt die Ortsmitte in JPG-Dateien ohne GPS; Bild, Aufnahmedatum und übrige Angaben bleiben.
+
+## Ort per KI (Google Cloud Vision)
+Eigenen API-Schlüssel unter Einstellungen → Orte eintragen (nie ins Repository). Nur Fotos ohne GPS und ohne Ort, ohne ausgeblendete Personen, werden verkleinert und ohne Metadaten gesendet. Höchstens 1000 je Monat. Vorschläge gelten erst nach Bestätigung.

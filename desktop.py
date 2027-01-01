@@ -3,7 +3,7 @@ from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
 import rawpy
 import pillow_heif
-import updates, frame, places, time, exifgps, struct
+import updates, frame, places, time, exifgps, struct, vision
 from shares import server_only, list_shares
 pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
@@ -255,7 +255,7 @@ class Studio:
                         todo.append((index,path,item))
             if not todo:
                 return dict(error='Nichts einzutragen: Es braucht JPG-Fotos mit Ort und ohne GPS.')
-            names=sorted({item['city'] for _,_,item in todo})
+            names=sorted({item['city'] for _,_,item in todo if not item.get('geo')})
             points={}
             try:
                 for name in names:
@@ -264,12 +264,12 @@ class Studio:
             except (OSError,ValueError) as exc:
                 return dict(error=f'Orte konnten nicht abgefragt werden: {exc}')
             lines='\n'.join(f'{n}: '+(f'{p[0]:.4f}, {p[1]:.4f}' if p else 'nicht gefunden') for n,p in points.items())
-            if not window.create_confirmation_dialog(NAME,f'GPS der Ortsmitte in {len(todo)} Datei(en) schreiben?\n{lines}\nAufnahmedatum und Bild bleiben unverändert.'):
+            if not window.create_confirmation_dialog(NAME,f'GPS (Ortsmitte bzw. erkanntes Bauwerk) in {len(todo)} Datei(en) schreiben?\n{lines}\nAufnahmedatum und Bild bleiben unverändert.'):
                 return dict(written={})
             written={}
             failed=''
             for index,path,item in todo:
-                point=points[item['city']]
+                point=item.get('geo') or points[item['city']]
                 if not point:
                     continue
                 try:
@@ -284,6 +284,109 @@ class Studio:
             return dict(written=written,error=failed)
         finally:
             self._busy.release()
+
+    def _state(self,db,key,default):
+        row=db.execute('SELECT value FROM state WHERE key=?',(key,)).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def _set_state(self,db,key,value):
+        db.execute('INSERT OR REPLACE INTO state VALUES (?,?)',(key,json.dumps(value)))
+
+    def has_key(self):
+        with self._db() as db:
+            return bool(self._state(db,'vision_key',''))
+
+    def set_key(self,key):
+        with self._db() as db:
+            self._set_state(db,'vision_key',vision.seal(key.strip()) if key.strip() else '')
+        return {}
+
+    def ai_places(self):
+        """Fotos ohne GPS und ohne Ort an Google Vision schicken; Ergebnis sind nur Vorschläge."""
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            self._stop.clear()
+            month=datetime.now().strftime('%Y-%m')
+            with self._db() as db:
+                sealed=self._state(db,'vision_key','')
+                if not sealed:
+                    return dict(error='Bitte zuerst unter Einstellungen → Orte deinen API-Schlüssel eintragen.')
+                used=self._state(db,'vision_used',{}).get(month,0)
+                names=self._state(db,'names',{})
+                private=set(self._hidden(db)['names'])
+                rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
+            todo=[(i,p,item) for i,p,item in rows
+                  if not (item.get('deleted') or item.get('gps') or item.get('city') or item.get('ai_checked'))
+                  and not any(names.get(str(f[0]),'').strip().lower() in private for f in item['faces'])]
+            todo=todo[:max(0,vision.MONTHLY-used)]
+            error=''
+            if todo and window.create_confirmation_dialog(NAME,f'{len(todo)} Foto(s) ohne GPS verkleinert an Google Cloud Vision senden?\nDiesen Monat schon gesendet: {used} von {vision.MONTHLY} (Grenze der Gratismenge).'):
+                key=vision.unseal(sealed)
+                signs={}
+                for number,(idx,path,item) in enumerate(todo):
+                    if self._stop.is_set():
+                        break
+                    try:
+                        if metadata(path)[1]:     # hat inzwischen GPS
+                            continue
+                        picture=jpg(preview(path)).split(',',1)[1]
+                    except Exception:
+                        continue
+                    try:
+                        result=vision.annotate(picture,key)
+                    except (OSError,ValueError,KeyError) as exc:
+                        error=f'Google Vision: {exc}'
+                        break
+                    used+=1
+                    item['ai_checked']=True
+                    mark=vision.landmark(result)
+                    try:
+                        if mark:
+                            time.sleep(1.1)
+                            city=places.lookup(mark[1],mark[2])
+                            if city:
+                                item['suggest']=dict(city=city,why='Gebäude: '+mark[0],geo=[mark[1],mark[2]])
+                        else:
+                            for line in vision.sign_lines(result):
+                                if line not in signs:
+                                    time.sleep(1.1)
+                                    signs[line]=places.settlement(line)
+                                if signs[line]:
+                                    item['suggest']=dict(city=signs[line],why='Schild: '+line)
+                                    break
+                    except (OSError,ValueError) as exc:
+                        error=f'Orte konnten nicht abgefragt werden: {exc}'
+                    with self._db() as db:
+                        db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
+                        counts=self._state(db,'vision_used',{})
+                        counts[month]=used
+                        self._set_state(db,'vision_used',counts)
+                    window.evaluate_js(f"el('status').textContent='KI-Orte {number+1} / {len(todo)}'")
+            with self._db() as db:
+                open_items=[(i,json.loads(d)) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')]
+            suggestions=[dict(index=i,name=d['name'],thumb=d['thumb'],city=d['suggest']['city'],why=d['suggest']['why'])
+                         for i,d in open_items
+                         if d.get('suggest') and not d.get('city') and not d.get('deleted')
+                         and not any(names.get(str(f[0]),'').strip().lower() in private for f in d['faces'])]
+            return dict(suggestions=suggestions,error=error)
+        finally:
+            self._busy.release()
+
+    def apply_places(self,accepted,rejected):
+        """Bestätigte Vorschläge übernehmen, abgelehnte verwerfen."""
+        done={}
+        with self._db() as db:
+            for idx in [*accepted,*rejected]:
+                item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(idx,)).fetchone()[0])
+                suggestion=item.pop('suggest',None)
+                if suggestion and idx in accepted and not item.get('city'):
+                    item['city']=suggestion['city']
+                    if suggestion.get('geo'):
+                        item['geo']=suggestion['geo']
+                    done[idx]=item['city']
+                db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
+        return done
 
     def locate(self):
         """Für Fotos ohne Ort den Namen aus den GPS-Daten holen. Handeinträge bleiben."""
@@ -543,6 +646,8 @@ class Studio:
                 result=db.execute('SELECT data FROM photos WHERE id=?',(idx,)).fetchone()
                 if result:
                     item=json.loads(result[0])
+                    if city!=item.get('city'):
+                        item.pop('geo',None)
                     item.update(city=city,day=day)
                     db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
             # Gleicher Name = gleiche Person
