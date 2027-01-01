@@ -131,3 +131,22 @@ class TestStudio(unittest.TestCase):
                 self.assertEqual(studio.destination(str(root))['path'],str(root.resolve()))
                 self.assertIn('error',studio.destination(str(root/'missing')))
                 self.assertEqual(Studio().init()['dest'],str(root.resolve()))
+
+class TestHomePhotos(unittest.TestCase):
+    def test_original_pixels(self):
+        import base64, tempfile, desktop
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            studio=Studio()
+            for ext in ('jpg','png','tiff'):
+                path=desktop.Path(d)/('hoch.'+ext)
+                Image.new('RGB',(801,2101),'blue').save(path)
+                studio._files=[(path,set())]
+                data=base64.b64decode(studio.home_photo(0).split(',',1)[1])
+                with Image.open(io.BytesIO(data)) as decoded:
+                    self.assertEqual(decoded.size,(801,2101))
+                if ext!='tiff':
+                    self.assertEqual(data,path.read_bytes())
+                path.unlink()
+                self.assertEqual(studio.home_photo(0),'')
+                self.assertEqual(studio.home_photo(-1),'')

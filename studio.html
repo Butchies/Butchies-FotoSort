@@ -123,6 +123,12 @@ button:hover,select:hover,header button:hover,button.flat:hover,#menu button:hov
 #menu hr,.divider{border-color:var(--line)}
 #rail button.active{font-weight:650}
 #grid .kind0 button{min-width:215px}
+/* Originalformat, auch bei quadratischen Kacheln und bei hoher Windows-Skalierung */
+#grid img[data-original]{object-fit:scale-down!important;image-orientation:from-image;image-rendering:auto;border-radius:0;background:#f4f6f7}
+#grid .kind0 button,#grid .kind0 button:first-child{flex-basis:clamp(170px,calc(var(--ratio,1.5) * clamp(155px,17vw,310px)),70%);min-width:0}
+#grid .kind0 span,#grid .kind0 small{position:static;background:none;color:#16232b;padding:8px 4px 2px}
+#grid .kind0 small{color:#53606b;padding-top:1px}
+#grid .cards button:has(img[data-original]),#grid button[data-i]:has(img[data-original]){border-radius:0}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -486,9 +492,69 @@ function markSelection(){
  for(let b of grid.querySelectorAll("[data-i]"))b.classList.toggle('picked',selected.has(+b.dataset.i))
  el('total').textContent=order.length+' Fotos · '+selected.size+' gewählt'
 }
+// Nur sichtbare Startbilder laden. Gleichzeitige Karten desselben Fotos teilen eine Anfrage.
+const visiblePhotos=new Map(),homeQueue=new Set(),pendingPhotos=new Set()
+function fallbackImage(img){
+ img.onerror=null
+ img.src=img.dataset.preview
+ img.title='Nur Vorschau verfügbar – Original oder NAS prüfen'
+}
+async function loadVisible(){
+ while(pendingPhotos.size<2 && homeQueue.size){
+  const key=homeQueue.values().next().value
+  homeQueue.delete(key)
+  const entry=visiblePhotos.get(key)
+  if(!entry||pendingPhotos.has(key))continue
+  pendingPhotos.add(key)
+  try{
+   const data=await api.home_photo(+key)
+   if(visiblePhotos.get(key)!==entry)continue
+   entry.data=data||''
+   for(const img of entry.images)showFull(img,entry.data)
+  }catch{
+   for(const img of entry.images)fallbackImage(img)
+  }finally{
+   pendingPhotos.delete(key)
+   if(visiblePhotos.has(key)&&visiblePhotos.get(key)!==entry)homeQueue.add(key)
+  }
+ }
+}
+function showFull(img,data){
+ if(!data)return fallbackImage(img)
+ img.onerror=()=>fallbackImage(img)
+ img.src=data
+}
+const homeObserver=new IntersectionObserver(changes=>{
+ for(const change of changes){
+  const img=change.target,key=img.dataset.original
+  if(!img.isConnected)continue
+  let entry=visiblePhotos.get(key)
+  if(change.isIntersecting){
+   if(!entry){
+    entry={images:new Set()};visiblePhotos.set(key,entry);homeQueue.add(key)
+   }
+   entry.images.add(img)
+   if(entry.data!==undefined)showFull(img,entry.data)
+  }else if(entry){
+   entry.images.delete(img);img.onerror=null;img.src=img.dataset.preview
+   if(!entry.images.size){visiblePhotos.delete(key);homeQueue.delete(key)}
+  }
+ }
+ loadVisible()
+})
+function startImage(img,i){
+ img.dataset.original=i
+ img.dataset.preview=photos[i].thumb
+ img.loading='lazy'
+ img.src=img.dataset.preview
+ homeObserver.observe(img)
+}
+
 function tile(i){
  let b=make('button',grid);b.dataset.i=i
- let img=make('img',b);img.loading='lazy';img.draggable=false;img.src=photos[i].thumb||photos[i].src
+ let img=make('img',b);img.loading='lazy';img.draggable=false
+ if(section==='Startseite')startImage(img,i)
+ else img.src=photos[i].thumb||photos[i].src
  make('span',b,photos[i].name);b.title=photos[i].name
  b.onclick=e=>{
   if(e.shiftKey&&order.includes(current)){
@@ -698,7 +764,12 @@ function front(){
   if(id===2||id===3)entries.sort((a,b)=>b[1].count-a[1].count)
   for(const [key,g] of entries.slice(0,12)){
    const b=make('button',row),img=make('img',b)
-   img.src=g.cover||photos[g.i].thumb;img.loading='lazy'
+   if(id===2&&g.cover)img.src=g.cover
+   else startImage(img,g.i)
+   if(id===0){
+    const p=photos[g.i]
+    if(p.w&&p.h)b.style.setProperty('--ratio',p.w/p.h)
+   }
    make('span',b,g.title)
    make('small',b,g.sub||g.count+(g.count===1?' Foto':' Fotos'))
    if(g.group)b.onclick=()=>switchSection(g.group,key)
@@ -889,6 +960,7 @@ function renderGrid(){
   let haystack=searchText([p.name,p.folder,p.day,p.city,...p.faces.map(f=>names[f[0]]||'Person '+(f[0]+1))].join(' '))
   return terms.every(term=>haystack.includes(term))
  })
+ homeObserver.disconnect();visiblePhotos.clear();homeQueue.clear()
  grid.replaceChildren()
  let buckets=new Map()
  if(section!=='Fotos'&&section!=='Startseite'){

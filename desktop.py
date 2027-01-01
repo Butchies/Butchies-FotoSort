@@ -887,6 +887,31 @@ class Studio:
         finally:
             self._busy.release()
 
+    def home_photo(self,index):
+        """Startseite ohne die Größenbegrenzung der Scan- und Filmstreifenbilder."""
+        try:
+            if type(index) is not int or not 0 <= index < len(self._files):
+                return ''
+            path=self._files[index][0]
+            ext=path.suffix.lower()
+            if ext in ('.jpg','.jpeg','.png'):
+                mime='png' if ext=='.png' else 'jpeg'
+                data=path.read_bytes()
+            else:
+                mime='png'
+                if ext in RAW:
+                    with rawpy.imread(str(path)) as raw:
+                        image=Image.fromarray(raw.postprocess(half_size=False))
+                else:
+                    with Image.open(path) as src:
+                        image=ImageOps.exif_transpose(src).convert('RGB')
+                stream=io.BytesIO()
+                image.save(stream,'PNG',compress_level=1)
+                data=stream.getvalue()
+            return 'data:image/'+mime+';base64,'+base64.b64encode(data).decode('ascii')
+        except Exception:
+            return ''
+
     def photo(self,index):
         try:
             return jpg(preview(self._files[index][0]))
