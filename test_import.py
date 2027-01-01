@@ -7,6 +7,40 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_idle_uses_catalog_and_hash_is_durable(self):
+        import hashlib
+        p=self.photo(self.src/'a.jpg')
+        sha=hashlib.sha256(p.read_bytes()).hexdigest()
+        self.start()
+        out=self.app._files[0][0]
+        app=desktop.Studio()
+        app.init()
+        with app._db() as db:
+            self.assertEqual(db.execute('SELECT stamp,sha FROM hashes WHERE path=?',(str(out),)).fetchone(),(str(nasimport.fingerprint(out)),sha))
+        with patch.object(nasimport,'run',side_effect=AssertionError()), patch.object(desktop,'checked_folder',wraps=desktop.checked_folder) as checked:
+            self.assertTrue(app.import_nas()['idle'])
+            self.assertEqual(checked.call_count,1)
+            app.restore_library()
+            self.assertEqual(len(app._files),1)
+        source=self.photo(self.src/'b.jpg')
+        with patch.object(nasimport,'digest',wraps=nasimport.digest) as hashes:
+            self.assertIn('1 geprüft',app.check_nas())
+            self.assertEqual(hashes.call_count,1)
+        self.assertTrue(source.exists())
+        with patch.object(nasimport,'digest',wraps=nasimport.digest) as hashes:
+            self.assertIn('1 Dubletten',app.import_nas()['message'])
+            self.assertEqual(hashes.call_count,3)
+
+    def test_resume_catalog_after_transfer(self):
+        p=self.photo(self.src/'resume.jpg')
+        with patch.object(self.app,'_scan',side_effect=RuntimeError('Abbruch')):
+            self.assertIn('Abbruch',self.app.import_nas(str(self.src),str(self.nas),locations=False)['error'])
+        self.assertFalse(p.exists())
+        app=desktop.Studio()
+        app.init()
+        self.assertIn('1 neu',app.import_nas()['message'])
+        self.assertTrue(app.import_nas()['idle'])
+
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

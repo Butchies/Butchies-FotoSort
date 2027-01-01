@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.1 · Zielversion 1.0.0
+
+## 0.13.1 · Schneller NAS-Start
+Bei leerem Scanordner öffnet FotoSort den lokalen Katalog ohne NAS-Prüflauf. Nach einem unterbrochenen Import kann die Aktualisierung noch ausstehen. Unter Einstellungen → Speichern → NAS vollständig prüfen lassen sich die Prüfsummen manuell neu berechnen. Dabei bleiben Originale und Eingang unangetastet.
 
 ## 0.13.0 · Videos
 Unter **Scan & Ordner** für bereits eingerichtete NAS-Importe einmal „Videos importieren“ aktivieren und bestätigen. Der bestehende Löschauftrag für Fotos wird damit auch auf erfolgreich geprüfte Videodateien und bytegleiche Dubletten erweitert. Die Videoansicht zeigt auch im Hauptordner vorhandene Clips. Ein Doppelklick startet den Windows-Standardplayer.
@@ -37,7 +40,7 @@ Unter **Scan & Ordner** oben den Scanordner für neue Fotos, unten den NAS-Haupt
 
 **Achtung:** Nach erfolgreicher Übertragung löscht FotoSort die Quelldatei dauerhaft, auch wenn bereits eine bytegleiche Datei mit anderem Namen auf dem NAS liegt. Nach dem Verschieben ist das NAS möglicherweise die einzige Kopie. Separate Sicherung vorhalten. Keine synchronisierten Cloud-Ordner als Eingang verwenden. Die Datei .butchies-fotosort-id im Ziel dient der Wiedererkennung.
 
-Bei jedem Start werden die Verzeichnisse durchlaufen. SHA-256-Werte unveränderter NAS-Dateien werden zwischengespeichert, neue Fotopfade analysiert. FotoSort prüft Kopien vor der Umbenennung und liest Quelle und endgültiges Ziel vor dem Löschen erneut. Bestehende NAS-Dubletten bleiben unangetastet. Bei Namenskonflikten wird eine Nummer ergänzt. Unlesbare Fotos bleiben im Eingang.
+Bei neuen Eingängen gleicht FotoSort die NAS-Dateiliste ab. Nur für mögliche Dubletten gleicher Größe mit fehlendem oder geändertem Dateistempel wird der Inhalt neu gehasht. FotoSort speichert die SHA-256-Prüfsumme jeder bestätigten Übertragung vor dem Löschen der Quelle. FotoSort prüft Kopien vor der Umbenennung und liest Quelle und endgültiges Ziel vor dem Löschen erneut. Bestehende NAS-Dubletten bleiben unangetastet. Bei Namenskonflikten wird eine Nummer ergänzt. Unlesbare Fotos bleiben im Eingang.
 
 Sortierung nach bekanntem Ort und Datum, alternativ Ort und Ordner. Fehlende Angaben ergeben „Ohne Ort“ und „Ohne Datum“. RAW erhält einen Unterordner, Hochzeiten behalten ihre Unterordner. Die NAS-Fotothek ist die Arbeitsgrundlage für weitere Bearbeitung. Die Freigabe darf selbst „Alte Erinnerungen“ heißen. Ausgeblendet und _FotoSort_Papierkorb bleiben ausgeschlossen.
 

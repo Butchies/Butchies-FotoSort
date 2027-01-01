@@ -223,14 +223,18 @@ class Studio:
             with self._db() as db:
                 cfg=self._state(db,'nasImport',None)
                 total=db.execute('SELECT COUNT(*) FROM photos').fetchone()[0]
+                batch=[]
                 self._report('Galerie laden',0,total,canStop=False)
                 for path,data in db.execute('SELECT path,data FROM photos ORDER BY id'):
                     item=json.loads(data)
                     self._files.append((Path(path),{f[0] for f in item['faces']}))
                     if cfg and (not Path(path).is_relative_to(Path(cfg['dest'])) or archived_path(Path(path))):
                         item=dict(deleted=True,faces=[],thumb='',name='',folder='',city='',day='')
-                    window.evaluate_js('addPhoto('+json.dumps(item)+')')
-                    self._report('Galerie laden',len(self._files),total,canStop=False)
+                    batch.append(item)
+                    if len(batch)>=32 or len(self._files)==total:
+                        window.evaluate_js('('+json.dumps(batch)+').forEach(addPhoto)')
+                        batch.clear()
+                        self._report('Galerie laden',len(self._files),total,canStop=False)
         finally:
             self._busy.release()
 
@@ -1316,6 +1320,24 @@ class Studio:
             self._set_state(db,'muted',sorted(muted))
             return dict(names=names)
 
+    def check_nas(self):
+        if not self._busy.acquire(False):
+            return 'Bitte laufenden Scan abwarten.'
+        try:
+            self._stop.clear()
+            with self._db() as db:
+                cfg=self._state(db,'nasImport',None)
+                if not cfg:
+                    return 'Keine NAS-Fotothek eingerichtet.'
+                root=checked_folder(cfg['dest'],'NAS')
+                if root!=Path(cfg['dest']) or (root/'.butchies-fotosort-id').read_text('ascii')!=cfg['token']:
+                    return 'NAS-Kennung geändert. Prüfung abgebrochen.'
+                return nasimport.check_all(db,root,walk_files,self._stop,self._report)
+        except (OSError,ValueError) as exc:
+            return str(exc)
+        finally:
+            self._busy.release()
+
     def stop_import(self):
         if not self._busy.locked():
             with self._db() as db:
@@ -1341,6 +1363,18 @@ class Studio:
                     videos=saved.get('videos',False)
                 self._report('Eingangsordner prüfen',detail=source)
                 root=checked_folder(source,'Eingang').resolve(strict=True)
+                if automatic and root==Path(source) and not self._state(db,'pendingCatalog',False):
+                    failures=[]
+                    for path in walk_files(root,recursive,failures):
+                        if self._stop.is_set():
+                            return dict(message='Gestoppt')
+                        ext=path.suffix.lower()
+                        if ext in FORMATS and (videos or ext not in VIDEOS):
+                            break
+                    else:
+                        if failures:
+                            return dict(error='Scanordner teilweise nicht lesbar · '+str(failures[0]))
+                        return dict(idle=True,message='0 neu')
                 self._report('NAS-Verbindung prüfen',detail=dest)
                 nas=checked_folder(dest,'NAS').resolve(strict=True)
                 nasimport.check_roots(root,nas)
@@ -1421,6 +1455,7 @@ class Studio:
                         return item.get('city') or city,item.get('day') or day
                     return city,day
                 def record(path,out):
+                    self._set_state(db,'pendingCatalog',True)
                     if marker.read_text('ascii')!=config['token']:
                         raise ValueError('NAS-Kennung geändert')
                     if out not in lookup:
@@ -1439,12 +1474,13 @@ class Studio:
                         lookup[out]=idx
                 def progress(msg):
                     window.evaluate_js("el('status').textContent="+json.dumps(msg))
-                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress,report=self._report,videos=videos,matching=matching)
+                inventory=[]
+                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress,report=self._report,videos=videos,matching=matching,inventory=inventory)
                 self._files=[(Path(p),{f[0] for f in json.loads(d)['faces']}) for p,d in db.execute('SELECT path,data FROM photos ORDER BY id')]
             if not self._stop.is_set():
                 self._report('NAS-Fotothek aktualisieren')
                 start=len(self._files)
-                result+=' · '+self._scan(str(nas),'',True,recognize,True,city_for,source_folders)
+                result+=' · '+self._scan(str(nas),'',True,recognize,True,city_for,source_folders,inventory)
                 cities_cache=None
                 if locations and len(self._files)>start and not self._stop.is_set():
                     self._report('Orte ermitteln')
@@ -1472,7 +1508,7 @@ class Studio:
         finally:
             self._busy.release()
 
-    def _scan(self,source,dest,recursive,recognize,silent=False,city_for=None,source_folders=None):
+    def _scan(self,source,dest,recursive,recognize,silent=False,city_for=None,source_folders=None,inventory=None):
         emit=(lambda code:None) if silent else window.evaluate_js
         try:
             root=checked_folder(source,'Fotoordner')
@@ -1500,10 +1536,13 @@ class Studio:
         failed=[]
         self._report('Fotos suchen')
         batch=[]
-        for p in walk_files(root,recursive,failed):
+        for p in (inventory if inventory is not None else walk_files(root,recursive,failed)):
             if self._stop.is_set():
                 break
             if p.suffix.lower() in FORMATS:
+                if inventory is not None and p in known:
+                    skipped+=1
+                    continue
                 batch.append(p)
                 if len(batch)%100==0:
                     self._report('Fotos suchen',detail=f'{len(batch)} gefunden')
@@ -1562,6 +1601,9 @@ class Studio:
             with self._db() as db:
                 result=self._regroup(db)
             emit('applyPeople('+json.dumps(result)+')')
+        if inventory is not None and not self._stop.is_set() and not errors:
+            with self._db() as db:
+                self._set_state(db,'pendingCatalog',False)
         return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'+(f' · {len(failed)} Ordner ohne Zugriff' if failed else '')
 
     def assign_video(self,index,folder):

@@ -122,7 +122,49 @@ def layout(root,src,nas,city,day,folder_mode):
     return media_path(base,src)
 
 
-def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None,videos=False,matching=None):
+def cache_verified(db,path,sha):
+    db.execute('INSERT OR REPLACE INTO hashes VALUES (?,?,?)',
+               (str(path),str(fingerprint(path)),sha))
+
+
+def check_all(db,nas,walk,stop,report):
+    db.execute('CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,sha TEXT)')
+    errors=[]
+    paths=[]
+    report('NAS durchsuchen')
+    for p in walk(nas,True,errors):
+        if stop.is_set():
+            return 'Gestoppt'
+        if p.suffix.lower() in FORMATS and not excluded(p) and not linked(p):
+            paths.append(p)
+    changed=checked=0
+    for i,p in enumerate(paths):
+        if stop.is_set():
+            break
+        report('Vollständige SHA-256-Prüfung',i,len(paths),p.name,f'{changed} geändert · {len(errors)} Fehler')
+        try:
+            before=fingerprint(p)
+            with locked(p) as (stream,_):
+                sha=digest(stream,stop)
+                if before!=fingerprint(p):
+                    raise OSError('Datei geändert')
+                row=db.execute('SELECT sha FROM hashes WHERE path=?',(str(p),)).fetchone()
+                if row and row[0]!=sha:
+                    changed+=1
+                cache_verified(db,p,sha)
+                checked+=1
+            if checked%100==0:
+                db.commit()
+        except InterruptedError:
+            if stop.is_set():
+                break
+            raise
+        except OSError as exc:
+            errors.append(exc)
+    return ('Gestoppt · ' if stop.is_set() else '')+f'{checked} geprüft · {changed} geändert · {len(errors)} Fehler'
+
+
+def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None,videos=False,matching=None,inventory=None):
     check_roots(root,nas)
     db.execute('CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,sha TEXT)')
     index={}
@@ -136,27 +178,34 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
                 continue
             if p.suffix.lower() in FORMATS and not linked(p) and not excluded(p):
                 yield p
-    def stage(parent,recurse,title,phase):
-        if not report:
-            yield from enumerate(files(parent,recurse))
-            return
-        batch=[]
-        report(title)
-        for p in files(parent,recurse):
-            batch.append(p)
-            if len(batch)%100==0:
-                report(title,detail=f'{len(batch)} Fotos gefunden')
-        for i,p in enumerate(batch):
-            if stop.is_set():
-                break
-            def update(label=phase):
-                report(label,i,len(batch),p.name,
-                       f'{copied} übertragen · {duplicates} Dubletten · {len(errors)} Fehler' if parent==root else f'{len(errors)} Fehler')
-            update()
-            yield i,p
-        if not stop.is_set():
-            report(phase,len(batch),len(batch),detail=f'{copied} übertragen · {duplicates} Dubletten · {len(errors)} Fehler' if parent==root else '')
-    for i,p in stage(nas,True,'NAS durchsuchen','NAS-Dateien prüfen'):
+    # A byte-identical file must have the same size. Never read unrelated NAS media.
+    if report:
+        report('Eingangsordner prüfen')
+    incoming=list(files(root,recursive))
+    sizes=set()
+    for path in incoming:
+        try:
+            sizes.add(path.stat().st_size)
+        except OSError as exc:
+            errors.append(exc)
+    if report:
+        report('Ordnerliste abgleichen')
+    candidates=[]
+    for p in files(nas,True):
+        if inventory is not None:
+            inventory.append(p)
+        if not sizes:
+            continue
+        try:
+            if p.stat().st_size in sizes:
+                candidates.append(p)
+        except OSError as exc:
+            errors.append(exc)
+    for i,p in enumerate(candidates):
+        if stop.is_set():
+            break
+        if report:
+            report('Mögliche Dubletten prüfen',i,len(candidates),p.name)
         if i%100==0:
             progress(f'NAS prüfen · {i} Fotos')
             db.commit()
@@ -177,7 +226,12 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
             errors.append(e)
     db.commit()
     events={}
-    for i,p in stage(root,recursive,"Eingangsordner durchsuchen","Übertragen und SHA-256 prüfen"):
+    for i,p in enumerate(incoming):
+        if stop.is_set():
+            break
+        if report:
+            report('Übertragen und SHA-256 prüfen',i,len(incoming),p.name,
+                   f'{copied} übertragen · {duplicates} Dubletten · {len(errors)} Fehler')
         if i%10==0:
             progress(f'Import · {copied} übertragen · {duplicates} Dubletten')
         try:
@@ -206,15 +260,22 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
                 index[sha]=dst
             if dst.resolve(strict=True)!=dst or not dst.is_relative_to(nas):
                 raise ValueError('NAS-Pfad geändert')
+            def verified(source,destination):
+                # Commit while both files are still locked, before removing the source.
+                cache_verified(db,destination,sha)
+                record(source,destination)
+                db.commit()
+                if inventory is not None and not duplicate:
+                    inventory.append(destination)
             if copy_only:
                 with locked(p) as (a,_),locked(dst) as (b,_):
                     if fingerprint(p)!=stamp or digest(a,stop)!=sha or digest(b,stop)!=sha:
                         raise ValueError('Übertragung läuft noch oder Kopie unvollständig')
                     if not duplicate:
                         db.execute('INSERT OR REPLACE INTO intake VALUES (?,?,?)',(str(dst),city,day))
-                    record(p,dst)
+                    verified(p,dst)
             else:
-                finish(p,dst,stamp,sha,stop,record)
+                finish(p,dst,stamp,sha,stop,verified)
             duplicates+=int(duplicate)
             copied+=int(not duplicate)
         except InterruptedError:

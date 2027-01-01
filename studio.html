@@ -516,6 +516,12 @@ function targetSettings(){
  if(prefs.nasImport){
   make('b',panel,'NAS-Hauptordner')
   make('p',panel,prefs.nasImport.dest)
+  action('NAS vollständig prüfen …',async()=>{
+   if(busy)return notice('Bitte laufenden Scan abwarten.')
+   el('modal').close();busy=true
+   try{await withProgress('NAS vollständig prüfen',()=>api.check_nas())}finally{busy=false}
+  })
+  make('p',panel,'Liest alle Mediendateien neu und aktualisiert die Prüfsummen. Es wird nichts kopiert oder gelöscht.')
   action('Automatischen Abgleich deaktivieren',async()=>{el('modal').close();await disableNas()})
  }
  make('p',panel,'Separates Kopierziel')
@@ -1470,7 +1476,7 @@ function nasMode(){
 }
 async function restoreRows(){restoring=true;try{await api.restore_library()}finally{restoring=false}}
 let meterRun=0
-async function withProgress(title,work){
+async function withProgress(title,work,delay=false){
  const box=el('scanBox'),bar=el('scanBar'),stop=el('scanStop'),started=Date.now(),run=++meterRun
  let stopping=false,polling=false,latest=started,stamp=''
  const elapsed=()=>Math.floor((Date.now()-started)/1000)
@@ -1497,7 +1503,7 @@ async function withProgress(title,work){
  el('scanTitle').textContent=title
  stop.textContent='Stoppen';stop.disabled=false
  stop.onclick=()=>{stopping=true;stop.disabled=true;clock();control('stop')}
- paint({phase:'Verbindung prüfen …'});clock();box.showModal()
+ paint({phase:'Verbindung prüfen …'});clock();let showTimer=delay?setTimeout(()=>box.showModal(),400):null;if(!delay)box.showModal()
  const tick=setInterval(async()=>{
   clock()
   if(polling)return
@@ -1511,8 +1517,9 @@ async function withProgress(title,work){
  try{result=await work();return result}
  catch(e){result='Fehler · '+String(e);throw e}
  finally{
-  clearInterval(tick);meterRun++;clock()
+  clearTimeout(showTimer);clearInterval(tick);meterRun++;clock()
   if(result){
+   if(!box.open)box.showModal()
    el('scanPhase').textContent='Ergebnis'
    bar.hidden=true;el('scanCount').textContent='';el('scanWait').textContent='';el('scanFile').textContent=''
    el('scanInfo').textContent=result;stop.disabled=false;stop.textContent='Schließen'
@@ -1521,11 +1528,14 @@ async function withProgress(title,work){
  }
 }
 async function runNas(auto){
- return withProgress('NAS-Import',()=>nasWork(auto))
+ const result=await withProgress('NAS-Import',()=>nasWork(auto),auto)
+ if(auto&&result===false)await restoreRows()
+ return result
 }
 async function nasWork(auto){
  const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3,el('recognize').checked,el('locations').checked,el('videos').checked)
  if(r.cancelled&&!auto)return
+ if(r.idle)return false
  Object.assign(prefs,await api.init())
  if(!auto&&!prefs.nasImport)return r.error||r.message
  photos=[];order=[];strip.replaceChildren();selected.clear();current=-1;pic.removeAttribute('src');el('marks').replaceChildren()
