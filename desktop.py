@@ -1,3 +1,4 @@
+from contextlib import contextmanager, closing
 from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
 import rawpy
@@ -53,13 +54,14 @@ class Studio:
         except (OSError,ValueError):
             pass
 
+    @contextmanager
     def _db(self):
         import sqlite3
         CONFIG.parent.mkdir(parents=True,exist_ok=True)
-        db=sqlite3.connect(CONFIG.with_name('library.sqlite'),timeout=15)
-        db.execute('CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,path TEXT,data TEXT)')
-        db.execute('CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT)')
-        return db
+        with closing(sqlite3.connect(CONFIG.with_name('library.sqlite'),timeout=15)) as db, db:
+            db.execute('CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,path TEXT,data TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT)')
+            yield db
 
     def init(self):
         with self._db() as db:
