@@ -1,41 +1,29 @@
-import os
-os.environ['QT_QPA_PLATFORM']='offscreen'
-from desktop import *
-from tempfile import TemporaryDirectory
-import unittest
+import io, json, hashlib, unittest
+from desktop import BASE, Studio, preview, jpg
+import updates
 
-class DesktopTest(unittest.TestCase):
-    def test_preview(self):
-        app=QApplication.instance() or QApplication([])
-        win=Window()
-        with TemporaryDirectory() as tmp:
-            src=Path(tmp)/'test.jpg'
-            Image.new('RGB',(320,240)).save(src)
-            win.strip.clear()
-            win.demo=False
-            win.worker.root=Path(tmp)
-            win.worker.run()
-            self.assertEqual(win.strip.count(),1)
-            self.assertFalse(win.view.pixmap().isNull())
-            win.city.setText('Jena')
-            win.date.setText('14.06.2024')
-            win.apply()
-            self.assertEqual(win.items[0][4],'Jena')
-        win.close()
 
-    def test_studio(self):
-        app=QApplication.instance() or QApplication([])
-        win=Window()
-        win.show()
-        self.assertTrue(win.windowFlags() & Qt.FramelessWindowHint)
-        self.assertEqual(win.strip.count(),9)
-        self.assertFalse(win.sample.isNull())
-        for size in [(950,555),(1440,900)]:
-            win.resize(*size)
-            app.processEvents()
-            win.grab()
-            self.assertEqual(len(win.view.hits),2)
-            self.assertTrue(win.view.rect().contains(win.bar.geometry()), (win.view.rect(),win.bar.geometry()))
-        win.step(1)
-        self.assertFalse(win.view.pixmap().isNull())
-        win.close()
+class TestStudio(unittest.TestCase):
+    def test_assets(self):
+        for name in ['welcome','strip']:
+            self.assertTrue(jpg(preview(BASE/'assets'/(name+'.jpg'))).startswith('data:image/jpeg;base64,'))
+        self.assertIn('pywebviewready',(BASE/'studio.html').read_text('utf8'))
+
+    def test_release(self):
+        name='Butchies-FotoSort-Setup-8.0.0-x64.exe'
+        raw=b'installer stub'
+        asset=dict(name=name,size=len(raw),digest='sha256:'+hashlib.sha256(raw).hexdigest(),
+                   browser_download_url=f'https://github.com/{updates.PROJECT}/releases/download/v8.0.0/{name}')
+        release=dict(tag_name='v8.0.0',assets=[asset])
+        def fake(url,timeout):
+            return io.BytesIO(json.dumps(release).encode() if url==updates.LATEST else raw)
+        path,_=updates.download(fake)
+        self.assertEqual(path.read_bytes(),raw)
+        path.unlink()
+        path.parent.rmdir()
+        raw=b'installer fake'
+        self.assertRaises(ValueError,updates.download,fake)
+        asset['browser_download_url']='https://example.org/setup.exe'
+        self.assertRaises(ValueError,updates.candidate,release)
+        for tag in ['v0.1.0','v'+updates.VERSION,'v4.0.0-rc']:
+            self.assertIsNone(updates.candidate(dict(tag_name=tag)))

@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.2.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.3.0 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -28,9 +28,18 @@ Dauerhafte Profile, Unsicherheitsprüfung, OCR, Sehenswürdigkeiten, Tagesabglei
 GPS-Ergänzung, RAW-Metadaten, vollständige Einstellungen, Duplikatvergleich nach Inhalt,
 individuelles Installerdesign und Windows-Abnahme. Webzugriff ist später geplant.
 
-## Fotostudio 0.2.0
+## Fotostudio 0.3.0
 Die neun KI-generierten Beispielbilder zeigen den Einstieg und werden beim Scan entfernt.
 Mit Strg+O einen eigenen Ordner öffnen. Gesichtsrahmen anklicken oder Strg+E drücken.
 Kleine Gesichter unter 36 Pixeln in der Analyseansicht sind bei mehreren Treffern standardmäßig ausgeblendet und im Dialog verfügbar.
-Doppelklick aufs Foto blendet die Werkzeuge ein. Doppelklick auf die Titelleiste oder F11 maximiert das Fenster.
-Die Schieberegler oben öffnen die Einstellungen. Sortierung und Anzeige kleiner Gesichter werden lokal gespeichert.
+Doppelklick aufs Foto blendet die Werkzeuge ein. F11 schaltet das Vollbild um.
+Das Zahnrad oben öffnen die Einstellungen. Sortierung und Anzeige kleiner Gesichter werden lokal gespeichert.
+
+## WebView2 und Updates
+Die Windows-App rendert studio.html im lokalen WebView2-Control. Keine externen UI-Ressourcen.
+Bei fehlender Runtime startet Setup den signaturgeprüften Microsoft-Bootstrapper (Internet erforderlich).
+Unter Einstellungen → Updates lässt sich die automatische Aktualisierung ausschalten.
+Bei aktiviertem Schalter werden beim Start die neuesten stabilen Releases dieses Repositorys geprüft.
+Beim Beenden wird das neue Setup nach Größen- und SHA-256-Prüfung gestartet. Der Hash stammt aus der GitHub-API. Das Setup ist nicht Authenticode-signiert.
+Die automatische Veröffentlichung aus main setzt einen erfolgreichen Starttest der gebauten App voraus.
+Für neue Versionen AppVersion, OutputBaseFilename und updates.VERSION gemeinsam erhöhen.

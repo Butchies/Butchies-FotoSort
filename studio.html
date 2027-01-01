@@ -1,0 +1,128 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#161617;color:#f6f6f6;font:clamp(13px,1vw,18px) "Segoe UI",sans-serif;height:100vh;display:grid;grid-template-rows:clamp(52px,6.6vh,80px) 1fr clamp(85px,14vh,165px) clamp(70px,10vh,108px);overflow:hidden;user-select:none;--gold:#ffba2d;--line:#494949}
+button,input,select{font:inherit;background:#212122;color:inherit;border:1px solid #595959;padding:.6em 1em;border-radius:6px;min-width:0}button,select{cursor:pointer}button,header,footer,.row,#tools,#film,nav{display:flex;align-items:center;gap:.7em}button{justify-content:center;white-space:nowrap}button:hover,select:hover,input:focus{border-color:var(--gold);background:#333}button:disabled{opacity:.5;cursor:default}
+header,footer{padding:0 1.5vw;background:linear-gradient(100deg,#151516,#1e1e1e,#121213)}header strong{font-size:1.55em;white-space:nowrap}header span{white-space:nowrap}header button,#film>button,button.flat{border:0;background:none;padding:.55em}header button:hover,#film>button:hover,button.flat:hover{background:#39393a}#logo{background:repeating-conic-gradient(from 25deg,#161617 0 3deg,var(--gold) 3deg 45deg);width:2.4em;height:2.4em;clip-path:polygon(0 30%,30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%);display:grid;place-items:center}#logo:after{content:'';width:48%;height:48%;background:#171717;clip-path:inherit}
+svg{width:1.32em;height:1.32em;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.gold{background:linear-gradient(#ffc54a,#ffb524);border:1px solid #ffca65;color:#120e06;font-weight:650;padding:.64em 1.65em}.gold:hover{background:#ffcf74}.outline{border-color:#eca832;background:#19191a;color:var(--gold);font-weight:600}
+#status,.amber,.flat svg,footer label svg{color:var(--gold)}.flex{flex:1;min-width:0}.divider{height:1.6em;border-left:1px solid #555;margin:0 .6em}
+main{position:relative;min-height:0;margin:0 .55vw;overflow:hidden;border-radius:6px;background:#0d0d0e}
+#photo,#marks{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}#marks{pointer-events:none}.box{position:absolute;border:3px solid var(--gold);cursor:pointer;pointer-events:auto}.tag{position:absolute;background:var(--gold);color:#110f09;font-weight:700;top:100%;left:-3px;padding:.26em .52em;white-space:nowrap;border-radius:0 0 4px 4px}
+#tools{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);background:rgba(20,20,21,.96);border:1px solid #777;border-radius:10px;padding:.77em 1em;box-shadow:0 5px 20px #0006;white-space:nowrap;gap:1vw}#tools b{font-size:1.09em}#tools>svg{color:var(--gold);width:1.8em;height:1.8em}
+#film{padding:.75vh .35vw;min-width:0;gap:4px}#strip{display:flex;overflow:auto;scrollbar-width:none;gap:.9vw;height:100%;align-items:center;padding:4px;flex:1}#strip button{height:100%;flex:0 0 calc((100% - 7.2vw)/9);background-size:cover;background-position:center;border:0;padding:0;position:relative}#strip .picked{outline:3px solid var(--gold);outline-offset:1px}#strip .confirmed:after{content:'✓';position:absolute;right:5px;top:4px;background:var(--gold);color:#111;border-radius:50%;padding:1px 5px}
+footer{border-top:1px solid #454545;gap:1.4vw}footer label{border:1px solid #565656;border-radius:6px;padding:.6em .8em;display:flex;gap:.6em;align-items:center;background:#202021;flex:1;min-width:0}#path,#status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#path{flex:1}footer select{max-width:23vw}
+dialog{background:linear-gradient(110deg,#161617,#202021);border:1px solid #646464;color:white;border-radius:15px;width:min(890px,86vw);padding:0;box-shadow:0 12px 55px #0008}dialog::backdrop{background:#0005}dialog h2{display:flex;align-items:center;gap:12px;padding:14px 24px;margin:0;border-bottom:1px solid var(--line)}h2 button{margin-left:auto;font-size:16px}h2>svg{color:var(--gold)}#body{display:flex;padding:22px;gap:24px}nav{width:29%;flex-direction:column;align-items:stretch;gap:2px;border-right:1px solid var(--line);padding-right:20px}nav button{justify-content:start;padding:12px}nav .active{border-left:4px solid var(--gold);background:#49381d}article{display:flex;flex-direction:column;gap:15px;flex:1;max-height:58vh;overflow:auto;min-width:0;padding:4px}article label{display:flex;gap:14px;align-items:center}input[type=checkbox]{accent-color:var(--gold);width:20px;height:20px}article .gold{align-self:end;margin-top:auto}article p{overflow-wrap:anywhere;margin:0;line-height:1.5}#notice{position:fixed;top:10%;left:50%;transform:translateX(-50%);background:#19191af5;padding:16px;border:1px solid var(--gold);border-radius:8px;max-width:80%;overflow-wrap:anywhere}
+[hidden]{display:none!important}@media(max-width:1160px){.extra,.divider,footer>b{display:none}#tools{gap:7px}footer{gap:8px}header{gap:5px}}@media(max-width:1000px){#tools b{display:none}#strip button{flex-basis:15%}}
+</style>
+<body>
+<header><div id="logo"></div><strong>Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><span id="status">Beispielbilder</span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Vollbild" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
+<main ondblclick="el('tools').hidden=false"><img id="photo"><div id="marks"></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Erneut analysieren</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></main>
+<div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
+<footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><span id="path">Noch kein Zielordner</span>⌄</label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option></select></footer>
+<dialog id="modal"><h2><span data-i="gear" class="amber"></span><span id="title"></span><button class="flat" data-i="x" onclick="el('modal').close()"></button></h2><div id="body"><nav></nav><article></article></div></dialog><div id="notice" hidden></div>
+<script>
+const el=id=>document.getElementById(id),pic=el('photo'),strip=el('strip'),panel=document.querySelector('article'),nav=document.querySelector('nav')
+const symbols={gear:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',min:'M5 12h14',max:'M5 5h14v14H5Z',x:'M5 5l14 14M19 5L5 19',folder:'M2 19V5h7l3 3h9v3M2 19l3-8h17l-3 8Z',pen:'M3 21l5-1L21 7l-4-4L4 16Z M14 6l4 4',refresh:'M21 4v6h-6 M3 20v-6h6 M21 10A9 9 0 0 0 4 8 M3 14a9 9 0 0 0 17 2',ok:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7',tick:'M4 13l5 5L20 6',copy:'M8 7h12v15H8Z M5 17H3V2h12v2',left:'M15 4l-8 8 8 8',right:'M9 4l8 8-8 8',photo:'M2 4h20v16H2Z M2 17l6-6 4 4 3-3 7 6 M16 8a1 1 0 1 1 0 .1'}
+const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+symbols[k]+'"/></svg>'
+document.querySelectorAll('[data-i]').forEach(x=>x.insertAdjacentHTML('afterbegin',icon(x.dataset.i)))
+const welcome='@welcome@',sheet='@strip@'
+let api,photos=[],names={},demo=true,current=-1,selected=new Set(),busy=false,prefs={auto:true,small:false,mode:0},timer,serial=0
+function notice(t){if(!t)return;el('notice').textContent=t;el('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>el('notice').hidden=true,6000)}
+window.onunhandledrejection=e=>notice(String(e.reason))
+function control(action){return api.control(action).then(notice)}
+function make(tag,parent,text=''){let e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function addPhoto(item){
+ let i=photos.length;photos.push(item)
+ let b=make('button',strip);b.title=item.name
+ if(demo){b.style.backgroundImage='url('+sheet+')';b.style.backgroundSize='300% 300%';b.style.backgroundPosition=(i%3*50)+'% '+(Math.floor(i/3)*50)+'%'}
+ else b.style.backgroundImage='url('+item.thumb+')'
+ b.onclick=e=>select(i,e);if(!i)select(i)
+ if(!demo)el('status').textContent=photos.length+' Fotos'
+}
+async function select(i,e={}){
+ if(!photos[i])return
+ if(e.shiftKey&&current>=0){for(let n=Math.min(i,current);n<=Math.max(i,current);n++)selected.add(n)}
+ else if(e.ctrlKey&&selected.has(i)&&selected.size>1){selected.delete(i);i=[...selected].at(-1)}
+ else{if(!e.ctrlKey)selected.clear();selected.add(i)}
+ current=i;let ticket=++serial
+ Array.from(strip.children).forEach((b,j)=>b.classList.toggle('picked',selected.has(j)))
+ strip.children[i].scrollIntoView({block:'nearest',inline:'nearest'})
+ el('tools').hidden=false
+ el('question').textContent=photos[i].faces.length?'Erkannte Personen bestätigen?':'Ort und Datum prüfen'
+ let src=demo?photos[i].src:await api.photo(i)
+ if(ticket!==serial)return
+ pic.style.objectFit=demo&&i===0?'cover':'contain'
+ pic.src=src;pic.title=photos[i].name;draw()
+}
+function draw(){
+ let item=photos[current];el('marks').replaceChildren();if(!item)return
+ let {w,h,faces}=item,s=(demo&&current===0?Math.max:Math.min)(pic.width/w,pic.height/h)
+ for(let [g,x,y,a,b] of faces){
+ if(!prefs.small&&faces.length>1&&Math.min(a,b)<36)continue
+ let box=make('div',el('marks'));box.className='box'
+ Object.assign(box.style,{left:((pic.width-w*s)/2+x*s)+'px',top:((pic.height-h*s)/2+y*s)+'px',width:a*s+'px',height:b*s+'px'})
+ let label=make('span',box,names[g]||'Person '+(g+1));label.className='tag'
+ if(box.offsetTop+box.offsetHeight+32>pic.height)label.style.top='0'
+ if(box.offsetLeft+label.offsetWidth>pic.width){label.style.left='auto';label.style.right='0'}
+ box.onclick=()=>edit(g)
+ }}
+function step(n){select(current+n)}
+function accept(){if(current<0)return;strip.children[current].classList.add('confirmed');if(current+1<photos.length)step(1);else notice('Auswahl bestätigt')}
+function resetScan(){serial++;selected.clear();photos=[];names={};current=-1;demo=false;strip.replaceChildren();pic.removeAttribute('src');el('marks').replaceChildren();el('tools').hidden=true;el('status').textContent='Scan läuft …'}
+async function scan(repeat){
+ if(busy)return control('stop')
+ busy=true;el('open').textContent='Stopp'
+ try{let msg=await api.scan(repeat);if(msg){el('status').textContent=msg;notice(msg)}}finally{busy=false;openButton()}
+}
+function openButton(){el('open').innerHTML=icon('folder')+'Ordner scannen'}
+async function destination(){let d=await api.destination();if(d){el('path').textContent=d;el('path').title=d}}
+async function copyFiles(){
+ if(demo)return notice('Zuerst einen eigenen Fotoordner scannen.')
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ if(!el('path').title)await destination()
+ if(!el('path').title)return
+ busy=true;el('open').textContent='Stopp'
+ try{notice(await api.export([...selected].map(i=>[i,photos[i].city,photos[i].day]),names,prefs.mode))}
+ finally{busy=false;openButton()}
+}
+function dialog(title,menu=false){el('title').textContent=title;nav.hidden=!menu;nav.replaceChildren();panel.replaceChildren();el('modal').showModal()}
+function field(label,value){let row=make('label',panel,label),input=make('input',row);input.style.flex=1;input.value=value||'';return input}
+function action(label,fn){let b=make('button',panel,label);b.className='gold';b.onclick=fn;return b}
+function edit(focus){
+ let item=photos[current];if(!item)return
+ dialog('Personen, Ort und Datum');make('p',panel,item.name+' · GPS: '+(item.gps||'–'))
+ let fields=item.faces.map(([g])=>[g,field('Person '+(g+1),names[g])])
+ let loc=field('Ort',item.city),dt=field('Datum',item.day);dt.placeholder='TT.MM.JJJJ'
+ make('p',panel,'Geänderte Orts- und Datumsfelder gelten für '+selected.size+' Fotos. Namen gelten für die gesamte Gruppe.')
+ action('Übernehmen',()=>{let c=loc.value!==item.city,t=dt.value!==item.day;for(let i of selected){if(c)photos[i].city=loc.value.trim();if(t)photos[i].day=dt.value.trim()}
+ for(let [g,input] of fields)names[g]=input.value.trim();draw();el('modal').close()})
+ fields.find(([g])=>g===focus)?.[1].focus()
+}
+function savePrefs(){prefs.mode=el('mode').selectedIndex;el('section').innerHTML=icon('photo')+'Foto-Sortierung ('+['Ort und Datum','Person und Ort','Personen'][prefs.mode]+')';if(api)api.preferences(prefs.auto,prefs.small,prefs.mode)}
+function settings(){
+ dialog('Einstellungen',true)
+ function toggle(label,key){let row=make('label',panel),cb=make('input',row);cb.type='checkbox';cb.checked=prefs[key];row.append(label);cb.onchange=()=>{prefs[key]=cb.checked;savePrefs();draw()}}
+ ;['Personen','Orte','Ordner und Formate','Speichern','Updates'].forEach((label,i)=>{
+ let b=make('button',nav,label);b.insertAdjacentHTML('afterbegin',icon(['photo','pen','folder','copy','refresh'][i]))
+ b.onclick=()=>{panel.replaceChildren();for(let x of nav.children)x.classList.toggle('active',x===b)
+ if(i===0){toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',()=>{el('modal').close();edit()})}
+ if(i===1){make('p',panel,'GPS: '+(photos[current]?.gps||'–'));action('Ort und Datum bearbeiten',()=>{el('modal').close();edit()})}
+ if(i===2){let sel=el('mode').cloneNode(true);sel.removeAttribute('id');sel.removeAttribute('onchange');sel.selectedIndex=prefs.mode;panel.append(sel);make('p',panel,'✓  JPG im Zielordner');make('p',panel,'✓  RAW im Unterordner RAW');let ex=make('p',panel);ex.className='amber';sel.onchange=()=>{ex.textContent='Vorschau     '+['Jena / 14.06.2024 / RAW','Martin / Jena / 14.06.2024 / RAW','Martin / RAW'][sel.selectedIndex]};sel.onchange();action('Speichern',()=>{el('mode').selectedIndex=sel.selectedIndex;savePrefs();el('modal').close()})}
+ if(i===3){make('p',panel,'Originale bleiben erhalten. Vorhandene Dateien werden übersprungen.');action('Zielordner oder NAS wählen',destination)}
+ if(i===4){make('b',panel,'Butchies FotoSort '+prefs.version);toggle('Automatisch aktualisieren','auto');make('p',panel,'Beim Start auf GitHub prüfen, neue Version herunterladen und beim Beenden installieren.');let msg=make('p',panel);msg.id='updateState';api.status().then(t=>msg.textContent=t);action('Jetzt prüfen',async()=>{msg.textContent='Prüfung läuft …';await api.check();msg.textContent=await api.status()})}
+ }})
+ nav.children[2].click()
+}
+async function start(){
+ api=window.pywebview.api;prefs=await api.init();el('mode').selectedIndex=prefs.mode;savePrefs();openButton()
+ let source=new Image();source.src=sheet;await source.decode()
+ names={0:'Martin Weber',1:'Lisa Hoffmann'}
+ for(let i=0;i<9;i++){
+ let cv=document.createElement('canvas');cv.width=508;cv.height=337;cv.getContext('2d').drawImage(source,i%3*512+2,Math.floor(i/3)*341+2,508,337,0,0,508,337)
+ addPhoto({name:'Beispiel '+(i+1),src:i?cv.toDataURL():welcome,w:1942,h:809,faces:i?[]:[[0,630,78,326,380],[1,970,230,282,312]],city:'',day:''})}
+ await pic.decode();draw();document.body.dataset.ready='yes'
+}
+window.addEventListener('pywebviewready',start,{once:true});window.onresize=draw
+strip.onwheel=e=>strip.scrollLeft+=e.deltaY
+document.onkeydown=e=>{if(el('modal').open)return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.key==='F11'){e.preventDefault();control('max')}if(e.ctrlKey&&e.key==='o'){e.preventDefault();scan(false)}if(e.ctrlKey&&e.key==='e'){e.preventDefault();edit()}}
+</script></body></html>
