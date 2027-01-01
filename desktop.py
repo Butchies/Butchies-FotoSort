@@ -107,6 +107,8 @@ class Studio:
             db.execute('CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,path TEXT,data TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS face_refs(id INTEGER PRIMARY KEY,vector BLOB NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS face_samples(grp INTEGER NOT NULL,vector BLOB NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS face_ignored(vector BLOB NOT NULL)')
             yield db
 
     def init(self):
@@ -149,6 +151,75 @@ class Studio:
         finally:
             self._busy.release()
 
+    @staticmethod
+    def _samples(db):
+        groups={}
+        for gid,blob in db.execute('SELECT id,vector FROM face_refs UNION ALL SELECT grp,vector FROM face_samples'):
+            vec=np.frombuffer(blob,dtype='<f4')
+            if vec.size==128 and np.isfinite(vec).all():
+                groups.setdefault(gid,[]).append(vec)
+        return groups
+
+    def _remap(self,db,mapping):
+        """Gesichter auf neue Gruppen umhängen; Ziel None entfernt sie."""
+        for idx,data in db.execute('SELECT id,data FROM photos').fetchall():
+            item=json.loads(data)
+            if not any(f[0] in mapping for f in item['faces']):
+                continue
+            item['faces']=[[mapping.get(f[0],f[0]),*f[1:]] for f in item['faces'] if mapping.get(f[0],f[0]) is not None]
+            db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
+            if idx<len(self._files):
+                self._files[idx]=(self._files[idx][0],{f[0] for f in item['faces']})
+        for old,new in mapping.items():
+            rows=[r[0] for r in db.execute('SELECT vector FROM face_refs WHERE id=? UNION ALL SELECT vector FROM face_samples WHERE grp=?',(old,old))]
+            db.execute('DELETE FROM face_refs WHERE id=?',(old,))
+            db.execute('DELETE FROM face_samples WHERE grp=?',(old,))
+            for blob in rows:
+                if new is None:
+                    db.execute('INSERT INTO face_ignored VALUES (?)',(blob,))
+                else:
+                    db.execute('INSERT INTO face_samples VALUES (?,?)',(new,blob))
+
+    def _merge(self,db,names,similar):
+        together=set()
+        for (data,) in db.execute('SELECT data FROM photos'):
+            ids=sorted({f[0] for f in json.loads(data)['faces']})
+            together.update((a,b) for n,a in enumerate(ids) for b in ids[n+1:])
+        samples=self._samples(db) if similar else {}
+        mapping=duplicate_groups(samples,{int(k):v for k,v in names.items()},together)
+        self._remap(db,mapping)
+        for old,new in mapping.items():
+            name=names.pop(str(old),'')
+            if name and not names.get(str(new)):
+                names[str(new)]=name
+        db.execute("INSERT OR REPLACE INTO state VALUES ('names',?)",(json.dumps(names),))
+        return dict(map={str(k):v for k,v in mapping.items()},names=names)
+
+    def merge_similar(self):
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            with self._db() as db:
+                row=db.execute("SELECT value FROM state WHERE key='names'").fetchone()
+                return self._merge(db,json.loads(row[0]) if row else {},True)
+        finally:
+            self._busy.release()
+
+    def ignore(self,group):
+        """Statue, Bild, Puppe: Gruppe entfernen und künftig überspringen."""
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            with self._db() as db:
+                self._remap(db,{int(group):None})
+                row=db.execute("SELECT value FROM state WHERE key='names'").fetchone()
+                names=json.loads(row[0]) if row else {}
+                names.pop(str(group),None)
+                db.execute("INSERT OR REPLACE INTO state VALUES ('names',?)",(json.dumps(names),))
+            return dict(map={str(group):None},names=names)
+        finally:
+            self._busy.release()
+
     def annotate(self,names,changes):
         with self._db() as db:
             db.execute("INSERT OR REPLACE INTO state VALUES ('names',?)",(json.dumps(names),))
@@ -158,6 +229,8 @@ class Studio:
                     item=json.loads(result[0])
                     item.update(city=city,day=day)
                     db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
+            # Gleicher Name = gleiche Person
+            return self._merge(db,dict(names),False)
 
     def preferences(self,auto,small,mode,size,adaptive,fit):
         self._prefs=dict(auto=bool(auto),small=bool(small),mode=int(mode),size=max(100,min(360,int(size))),
@@ -249,7 +322,6 @@ class Studio:
             known={p for p,_ in self._files}
             next_group=1+max((g for _,groups in self._files for g in groups),default=-1)
             ai=None
-            group_ids=[]
             window.evaluate_js('startImport()')
             added=skipped=errors=0
             failed=[]
@@ -272,32 +344,34 @@ class Studio:
                         continue
                     if recognize and ai is None:
                         ai=Faces()
-                        for gid,blob in db.execute('SELECT id,vector FROM face_refs ORDER BY id'):
-                            vec=np.frombuffer(blob,dtype='<f4')
-                            if vec.size==128 and np.isfinite(vec).all():
-                                ai.groups.append(vec)
-                                group_ids.append(gid)
-                                next_group=max(next_group,gid+1)
-                    before=len(group_ids)
+                        for gid,vectors in self._samples(db).items():
+                            for vec in vectors:
+                                ai.learn(gid,vec)
+                        ai.ignored=[np.frombuffer(b,dtype='<f4') for (b,) in db.execute('SELECT vector FROM face_ignored')]
+                        ai.next_id=max(ai.next_id,next_group)
                     try:
                         im=preview(p)
-                        detected=list(ai.scan(im)) if ai else []
                         day,gps=metadata(p)
                         row=dict(name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
                                  day=day,gps=gps,city='',w=im.width,h=im.height)
-                        im.thumbnail((360,265))
-                        row['thumb']=jpg(im)
+                        thumb=im.copy()
+                        thumb.thumbnail((360,265))
+                        row['thumb']=jpg(thumb)
+                        detected=list(ai.scan(im)) if ai else []
                     except Exception:
-                        if ai:
-                            del ai.groups[before:]
+                        ai=None  # nicht gespeicherte Ansichten verwerfen
                         errors+=1
                         continue
                     if ai:
-                        for vec in ai.groups[before:]:
-                            db.execute('INSERT INTO face_refs VALUES (?,?)',(next_group,vec.astype('<f4').tobytes()))
-                            group_ids.append(next_group)
-                            next_group+=1
-                    faces=[[group_ids[g],*box] for g,box,score in detected]
+                        for gid,vec in ai.added:
+                            blob=vec.astype('<f4').tobytes()
+                            if db.execute('SELECT 1 FROM face_refs WHERE id=?',(gid,)).fetchone():
+                                db.execute('INSERT INTO face_samples VALUES (?,?)',(gid,blob))
+                            else:
+                                db.execute('INSERT INTO face_refs VALUES (?,?)',(gid,blob))
+                        ai.added.clear()
+                        next_group=max(next_group,ai.next_id)
+                    faces=[[g,*box] for g,box,score in detected]
                     row['faces']=faces
                     data=json.dumps(row)
                     db.execute('INSERT INTO photos VALUES (?,?,?)',(len(self._files),str(p),data))

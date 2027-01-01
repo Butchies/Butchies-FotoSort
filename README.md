@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.5.4 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.6.0 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -67,3 +67,6 @@ Ein NAS, das Pfade nicht auflösen oder Dateizeiten nicht setzen kann, blockiert
 
 ## 0.5.4 • Freigabe wählen
 Wird nur `\\NAS` ohne Freigabe eingegeben, zeigt „Fotothek erstellen“ die vorhandenen Freigaben zur Auswahl.
+
+## 0.6.0 • Personenerkennung
+Pro Person werden bis zu 20 Ansichten gemerkt. Gleicher Name vereint Gruppen. „Doppelte Personen zusammenführen“ steht unter Einstellungen → Personen. Farblose Steingesichter werden übersprungen; andere Statuen markiert man im Namensdialog als „keine Person“.
