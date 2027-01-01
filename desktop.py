@@ -457,6 +457,8 @@ class Studio:
             if not item or item.get('deleted') or not item.get('analyzed'):
                 continue
             box=json.loads(box)
+            if any(f[6:]==['manual'] and overlap(box,f[1:5])>0.3 for f in item['faces']):
+                continue
             label=next((names[f[0]].strip().lower() for f in item['faces']
                         if f[0] in names and overlap(box,f[1:5])>0.3),'')
             faces.append(dict(photo=photo,box=box,vector=np.frombuffer(vector,dtype='<f4'),quality=quality,
@@ -467,7 +469,7 @@ class Studio:
         for gid in sorted(names):
             named.setdefault(names[gid].strip().lower(),gid)
         # Fotos, die noch nicht neu gescannt sind, behalten ihre Zuordnung
-        reserved={f[0] for item in rows.values() if not item.get('analyzed') for f in item.get('faces',[])}
+        reserved={f[0] for item in rows.values() for f in item.get('faces',[]) if not item.get('analyzed') or f[6:]==['manual']}
         used=set(named.values())|reserved
         assigned={i:[] for i,item in rows.items() if item.get('analyzed') and not item.get('deleted')}
         kept={str(gid):names[gid] for label,gid in named.items()
@@ -501,6 +503,8 @@ class Studio:
         changed={}
         for idx,found in assigned.items():
             item=rows[idx]
+            manual=[f for f in item['faces'] if f[6:]==['manual']]
+            found[:]=manual+[f for f in found if all(m[0]!=f[0] for m in manual)]
             item['faces']=found
             db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
             if idx<len(self._files):
@@ -724,6 +728,80 @@ class Studio:
                 names.pop(str(group),None)
                 db.execute("INSERT OR REPLACE INTO state VALUES ('names',?)",(json.dumps(names),))
             return dict(map={str(group):None},names=names)
+        finally:
+            self._busy.release()
+
+    def assign_location(self,indices,city,overwrite=False):
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            city=city.strip()
+            if not city or len(city)>160:
+                return dict(error='Bitte einen gültigen Ort eingeben.')
+            changed=[]
+            with self._db() as db:
+                names=self._state(db,'names',{})
+                private=self._hidden(db)['names'] if not self._unlocked else []
+                for i in dict.fromkeys(indices):
+                    row=db.execute('SELECT data FROM photos WHERE id=?',(i,)).fetchone()
+                    if not row:
+                        continue
+                    item=json.loads(row[0])
+                    if item.get('deleted') or item.get('city')==city or (item.get('city') and not overwrite):
+                        continue
+                    if any(names.get(str(f[0]),'').strip().lower() in private for f in item['faces']):
+                        continue
+                    item.pop('suggest',None)
+                    item.pop('geo',None)
+                    item['city']=city
+                    db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),i))
+                    changed.append(i)
+            return dict(changed=changed)
+        finally:
+            self._busy.release()
+
+    def manual_person(self,index,name,rect,remove=None):
+        """Nur die Markierung im aktuellen Bild ändern, nie die ganze Person."""
+        if not self._busy.acquire(False):
+            return dict(error='Bitte Scan abwarten.')
+        try:
+            if type(index) is not int or not 0<=index<len(self._files):
+                return dict(error='Bild nicht verfügbar.')
+            with self._db() as db:
+                row=db.execute('SELECT path,data FROM photos WHERE id=?',(index,)).fetchone()
+                if not row or Path(row[0])!=self._files[index][0]:
+                    return dict(error='Fotothek wurde geändert.')
+                item=json.loads(row[1])
+                names=self._state(db,'names',{})
+                faces=item['faces']
+                private=self._hidden(db)['names'] if not self._unlocked else []
+                if item.get('deleted') or any(names.get(str(f[0]),'').strip().lower() in private for f in faces):
+                    return dict(error='Bild nicht verfügbar.')
+                if remove is not None:
+                    faces[:]=[f for f in faces if not (f[0]==remove and f[6:]==['manual'])]
+                else:
+                    name=name.strip()
+                    if not name or len(name)>100 or name.lower() in private:
+                        return dict(error='Bitte einen verfügbaren Namen auswählen oder eingeben.')
+                    if not isinstance(rect,list) or len(rect)!=4 or not all(type(v) in (float,int) and 0<=v<=1 for v in rect):
+                        return dict(error='Ungültiger Rahmen.')
+                    x,y,w,h=rect
+                    if min(w,h)<=0 or x+w>1.000001 or y+h>1.000001:
+                        return dict(error='Rahmen außerhalb des Fotos.')
+                    box=[x*item['w'],y*item['h'],w*item['w'],h*item['h']]
+                    gid=next((int(k) for k,v in names.items() if v.strip().lower()==name.lower()),None)
+                    if any(f[0]==gid for f in faces):
+                        return dict(error='Diese Person ist auf dem Foto bereits markiert.')
+                    if any(overlap(box,f[1:5])>0.3 for f in faces):
+                        return dict(error='Hier gibt es schon einen Rahmen. Bitte vorhandene Markierung prüfen.')
+                    if gid is None:
+                        gid=1+max([-1,*map(int,names),*(g for _,groups in self._files for g in groups)])
+                        names[str(gid)]=name
+                        self._set_state(db,'names',names)
+                    faces.append([gid,*box,0,'manual'])
+                db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),index))
+            self._files[index]=(Path(row[0]),{f[0] for f in faces})
+            return dict(faces=faces,names=names)
         finally:
             self._busy.release()
 

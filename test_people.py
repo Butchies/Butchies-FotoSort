@@ -99,3 +99,35 @@ class TestAmbiguity(unittest.TestCase):
         groups = group_faces(known+[face(3, unit(1, .6), good=False),
                                     face(3, unit(1, .1), good=False)])
         self.assertEqual(groups, [[0, 3], [1]])
+
+class TestManual(unittest.TestCase):
+    def test_mark_and_location(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            source=root/'Fotos'
+            source.mkdir()
+            for n in ('a','b'):
+                Image.new('RGB',(480,320)).save(source/(n+'.jpg'))
+            with patch.object(desktop,'CONFIG',root/'preferences.json'),patch.object(desktop,'window',Mock(),create=True):
+                app=desktop.Studio()
+                app.scan(str(source),'',True,False)
+                box=[.1,.2,.3,.4]
+                first=app.manual_person(0,'Anna',box)
+                gid=first['faces'][0][0]
+                self.assertEqual(app.manual_person(1,'anna',box)['faces'][0][0],gid)
+                self.assertIn('error',app.manual_person(0,'Anna',box))
+                self.assertIn('error',app.manual_person(0,'Ben',[.9,.9,.4,.4]))
+                app.annotate(first['names'],[[0,'Jena','03.07.2022']])
+                self.assertEqual(app.assign_location([0,1],'Erfurt')['changed'],[1])
+                self.assertEqual(app.assign_location([0,1],'Erfurt',True)['changed'],[0])
+                with app._db() as db:
+                    data=json.loads(db.execute('SELECT data FROM photos WHERE id=0').fetchone()[0])
+                    self.assertEqual(data['day'],'03.07.2022')
+                    data['analyzed']=True
+                    db.execute('UPDATE photos SET data=? WHERE id=0',(json.dumps(data),))
+                    self.assertEqual(app._regroup(db)['photos'][0]['faces'],first['faces'])
+                app.restore_library()
+                self.assertIn(gid,app._files[0][1])
+                self.assertEqual(app.manual_person(0,'',None,gid)['faces'],[])
+                self.assertIn(gid,app._files[1][1])

@@ -34,6 +34,6 @@ Alte Tabellen `face_refs` und `face_samples` werden nicht mehr benutzt.
 ## Arbeitsweise
 
 - Tests: `python prepare.py`, dann `python -m unittest test_core test_ui test_people test_places test_gps test_offline test_network` (test_network braucht Windows).
-- Push auf `main` mit neuer Versionsnummer (`updates.py`, `setup.iss`, `README.md`) erzeugt ein Release, das der Auto-Updater installiert. Vor dem Veröffentlichen den Nutzer fragen.
+- Push auf `main` mit neuer Versionsnummer (`updates.py`, `setup.iss`, `README.md`) erzeugt ein Release, das der Auto-Updater installiert. Für FotoSort sind automatische Veröffentlichungen nach bestandenen Tests ausdrücklich freigegeben.
 - Keine privaten Fotos, Gesichtsdaten oder Zugangsdaten einchecken.
 - Der Nutzer schreibt Deutsch und möchte kurze Antworten; Kosten und Voraussetzungen vorab nennen.

@@ -129,6 +129,12 @@ button:hover,select:hover,header button:hover,button.flat:hover,#menu button:hov
 #grid .kind0 span,#grid .kind0 small{position:static;background:none;color:#16232b;padding:8px 4px 2px}
 #grid .kind0 small{color:#53606b;padding-top:1px}
 #grid .cards button:has(img[data-original]),#grid button[data-i]:has(img[data-original]){border-radius:0}
+.markStage{align-self:center;position:relative;cursor:crosshair;touch-action:none;flex:none;max-width:100%;overflow:hidden}
+.markStage img{display:block;width:auto;height:auto;max-width:100%;max-height:34vh;pointer-events:none}
+.markBox{position:absolute;border:2px solid #00fff0;box-shadow:0 0 0 1px #123,0 0 0 1600px #0003;pointer-events:none}
+.markBox.existing{border-color:white;box-shadow:0 0 0 1px #123}
+.markBox small{color:white;background:#00666d;padding:2px;white-space:nowrap}
+#body article:has(.markStage){max-height:72vh}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -336,8 +342,8 @@ async function select(i,e={}){
 function draw(){
  let item=photos[current];el('marks').replaceChildren();if(!item)return
  let {w,h,faces}=item,s=(prefs.fit==='cover'?Math.max:Math.min)(pic.width/w,pic.height/h)
- for(let [g,x,y,a,b] of faces){
- if(!prefs.small&&faces.length>1&&Math.min(a,b)<36)continue
+ for(let [g,x,y,a,b,q,manual] of faces){
+ if(!manual&&!prefs.small&&faces.length>1&&Math.min(a,b)<36)continue
  let box=make('div',el('marks'));box.className='box'
  Object.assign(box.style,{left:((pic.width-w*s)/2+x*s)+'px',top:((pic.height-h*s)/2+y*s)+'px',width:a*s+'px',height:b*s+'px'})
  let label=make('span',box,names[g]||'Person '+(g+1));label.className='tag'
@@ -628,6 +634,111 @@ async function rebuildPeople(){
   return true
  }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
 }
+async function markPerson(index){
+ if(busy||!isShown(index))return notice('Bitte laufenden Vorgang abwarten.')
+ const photo=photos[index]
+ dialog('Person markieren')
+ const hint=make('p',panel,'Ziehe mit der Maus einen Rahmen um das Gesicht. Die Zuordnung gilt nur für dieses Foto.')
+ const stage=make('div',panel);stage.className='markStage'
+ const image=make('img',stage)
+ image.draggable=false;image.src=photo.thumb
+ const box=make('div',stage);box.className='markBox';box.hidden=true
+ const input=field('Name','');input.placeholder='Namen auswählen oder neu eingeben';input.maxLength=100
+ const list=make('datalist',panel);list.id='markNames';input.setAttribute('list',list.id)
+ for(const n of new Set(Object.values(names).filter(Boolean).sort((a,b)=>a.localeCompare(b,'de')))){
+  if(hidden.unlocked||!hidden.names.includes(n.trim().toLowerCase()))make('option',list).value=n
+ }
+ const msg=make('p',panel);msg.setAttribute('role','alert')
+ const buttons=make('div',panel);buttons.className='row'
+ const cancel=make('button',buttons,'Abbrechen');cancel.onclick=()=>el('modal').close()
+ const save=make('button',buttons,'Person zuordnen');save.className='gold';save.disabled=true
+ let start=null,rect=null,working=false
+ function valid(){save.disabled=working||!rect||!input.value.trim()}
+ function place(b,[x,y,w,h]){
+  Object.assign(b.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'})
+ }
+ for(const [g,x,y,w,h,q,manual] of photo.faces){
+  const b=make('div',stage);b.className='markBox existing'
+  place(b,[x/photo.w,y/photo.h,w/photo.w,h/photo.h])
+  make('small',b,names[g]||'Person '+(g+1))
+  if(manual==='manual'){
+   const del=make('button',panel,(names[g]||'Person '+(g+1))+' – Markierung auf diesem Foto entfernen')
+   del.onclick=()=>submit(g)
+  }
+ }
+ function point(e){
+  const r=stage.getBoundingClientRect(),clip=v=>Math.max(0,Math.min(1,v))
+  return [clip((e.clientX-r.left)/r.width),clip((e.clientY-r.top)/r.height)]
+ }
+ stage.onpointerdown=e=>{
+  if(e.button!==0||working||!e.isPrimary)return
+  stage.setPointerCapture(e.pointerId);start=point(e);rect=null;box.hidden=true;msg.textContent='';valid()
+ }
+ stage.onpointermove=e=>{
+  if(!start||!stage.hasPointerCapture(e.pointerId))return
+  const [x,y]=point(e),[a,b]=start
+  rect=[Math.min(x,a),Math.min(y,b),Math.abs(x-a),Math.abs(y-b)]
+  place(box,rect);box.hidden=false
+ }
+ stage.onpointerup=e=>{
+  if(!start)return
+  stage.onpointermove(e);start=null
+  if(!rect||rect[2]*stage.clientWidth<6||rect[3]*stage.clientHeight<6){
+   box.hidden=true;rect=null;msg.textContent='Bitte einen größeren Rahmen ziehen.'
+  }else input.focus()
+  valid()
+ }
+ stage.onpointercancel=()=>{start=null;rect=null;box.hidden=true;valid()}
+ input.oninput=valid;input.onkeydown=e=>{if(e.key==='Enter')save.click()}
+ save.onclick=()=>submit(null)
+ async function submit(remove){
+  if(working)return
+  working=true;valid()
+  try{
+   const r=await api.manual_person(index,input.value,rect,remove)
+   if(r.error){msg.textContent=r.error;return}
+   names=r.names;photo.faces=r.faces
+   if(stage.isConnected)el('modal').close()
+   await refreshLibrary();draw();notice(remove===null?'Person zugeordnet':'Markierung entfernt')
+  }finally{working=false;valid()}
+ }
+ const src=await api.home_photo(index)
+ if(src&&stage.isConnected&&!rect&&!start)image.src=src
+}
+
+function assignLocation(indices,folder){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ const ids=indices.filter(i=>isShown(i)&&(folder===undefined||!inOwn(i)))
+ if(!ids.length)return notice('Keine sichtbaren Fotos.')
+ dialog('Ort zuordnen')
+ make('p',panel,folder===undefined?ids.length+' ausgewählte Fotos':'Ordner „'+folder+'“ · '+ids.length+' sichtbare Fotos direkt in diesem Ordner, ohne Unterordner')
+ const input=field('Ort',ids.length===1?photos[ids[0]].city:'')
+ input.placeholder='Ort eingeben oder auswählen';input.maxLength=160
+ input.setAttribute('list','cityNames')
+ const list=make('datalist',panel);list.id='cityNames'
+ for(const city of new Set(photos.filter((p,i)=>isShown(i)&&!inOwn(i)).map(p=>p.city).filter(Boolean).sort()))make('option',list).value=city
+ const label=make('label',panel),overwrite=make('input',label)
+ overwrite.type='checkbox';label.append('Bereits eingetragene Orte ersetzen')
+ const summary=make('p',panel)
+ make('p',panel,'Nur in der Fotothek. Aufnahmedatum, GPS und Originaldateien bleiben unverändert.')
+ const cancel=make('button',panel,'Abbrechen');cancel.onclick=()=>el('modal').close()
+ const save=action('Ort übernehmen',async()=>{
+  save.disabled=true
+  const city=input.value.trim()
+  const r=await api.assign_location(ids,city,overwrite.checked)
+  if(r.error){summary.textContent=r.error;save.disabled=false;return}
+  for(const i of r.changed)photos[i].city=city
+  if(save.isConnected)el('modal').close()
+  await refreshLibrary();notice(r.changed.length+' Fotos aktualisiert')
+ })
+ function update(){
+  const affected=ids.filter(i=>(overwrite.checked||!photos[i].city)&&photos[i].city!==input.value.trim()).length
+  summary.textContent=affected+' von '+ids.length+' Fotos werden geändert.'
+  save.disabled=!affected||!input.value.trim()
+ }
+ input.oninput=overwrite.onchange=update;input.focus();update()
+}
+
 function showMenu(e){
  if(setup||el('modal').open||e.target.closest('input,select'))return
  e.preventDefault()
@@ -646,17 +757,25 @@ function showMenu(e){
   return
  }
  let target=e.target.closest('#strip button,#grid button')
- if(target?.closest('.cards'))return
- if(target){
-  if(target.parentNode===grid&&!target.dataset.i)return;let i=target.parentNode===grid?Number(target.dataset.i):[...strip.children].indexOf(target)
+ if(target?.closest('.cards')&&!target.dataset.i)return
+ const folder=target?.dataset.folder
+ if(target&&folder===undefined){
+  if(target.parentNode===grid&&!target.dataset.i)return;let i=target.dataset.i!==undefined?Number(target.dataset.i):[...strip.children].indexOf(target)
   select(i,{keep:selected.has(i)})
  }
  menu.replaceChildren()
  function item(label,shortcut,fn){
   let b=make('button',menu,label);make('small',b,shortcut);b.onclick=()=>{menu.hidden=true;fn()}
  }
- if(current>=0){
+ if(folder!==undefined){
+  item('Ort für Ordner zuordnen','',()=>assignLocation(photos.map((_,i)=>i).filter(i=>photos[i].folder===folder),folder))
+ }else if(current>=0){
   item(galleryOn?'Foto anzeigen':'Galerie öffnen','G',()=>toggleGallery())
+  const markedIndex=current
+  item('Person markieren','',()=>markPerson(markedIndex))
+  item('Ort zuordnen','',()=>assignLocation([markedIndex]))
+  if(selected.size>1)item('Ort für Auswahl zuordnen','',()=>assignLocation([...selected]))
+  if(section==='Ordner'&&album!==null)item('Ort für Ordner zuordnen','',()=>assignLocation(photos.map((_,i)=>i).filter(i=>photos[i].folder===album),album))
   item('Namen, Ort und Datum','Strg+E',()=>edit())
   item('Bildinformationen','I',information)
   {
@@ -930,6 +1049,7 @@ function groupsFor(p){
 }
 function albumTile(key,group){
  let b=make('button',grid);b.className='album'
+ if(section==='Ordner')b.dataset.folder=key
  let item=photos[group.i],img=make('img',b);img.loading='lazy'
  if(group.face){b.dataset.person=key.slice(1)}
  if(group.face&&covers[key.slice(1)]){
