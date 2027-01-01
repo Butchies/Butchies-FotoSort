@@ -197,7 +197,7 @@ const el=id=>document.getElementById(id),pic=el('photo'),strip=el('strip'),panel
 const symbols={people:'M2 21v-2a7 5 0 0 1 14 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 4q6 4 0 7 M18 14q4 1 4 6',pin:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0',gear:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',min:'M5 12h14',max:'M5 5h14v14H5Z',x:'M5 5l14 14M19 5L5 19',folder:'M2 19V5h7l3 3h9v3M2 19l3-8h17l-3 8Z',pen:'M3 21l5-1L21 7l-4-4L4 16Z M14 6l4 4',refresh:'M21 4v6h-6 M3 20v-6h6 M21 10A9 9 0 0 0 4 8 M3 14a9 9 0 0 0 17 2',ok:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7',tick:'M4 13l5 5L20 6',copy:'M8 7h12v15H8Z M5 17H3V2h12v2',left:'M15 4l-8 8 8 8',right:'M9 4l8 8-8 8',photo:'M2 4h20v16H2Z M2 17l6-6 4 4 3-3 7 6 M16 8a1 1 0 1 1 0 .1'}
 const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+symbols[k]+'"/></svg>'
 document.querySelectorAll('[data-i]').forEach(x=>x.insertAdjacentHTML('afterbegin',icon(x.dataset.i)))
-let api,photos=[],names={},current=-1,selected=new Set(),busy=false,prefs={auto:true,small:false,mode:0},timer,serial=0
+let api,photos=[],names={},current=-1,explicitSelection=false,selected=new Set(),busy=false,prefs={auto:true,small:false,mode:0},timer,serial=0
 function notice(t){if(!t)return;el('notice').textContent=t;el('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>el('notice').hidden=true,6000)}
 window.onunhandledrejection=e=>notice(String(e.reason))
 function control(action){return api.control(action).then(notice)}
@@ -349,7 +349,7 @@ async function peopleSettings(){
 async function refreshLibrary(){
  covers=await api.covers();hidden=await api.hidden();own=await api.own_folders()
  Array.from(strip.children).forEach((b,i)=>b.hidden=!isShown(i))
- if(current>=0&&!isShown(current)){current=photos.findIndex((_,i)=>isShown(i));selected.clear();if(current>=0)selected.add(current);pic.removeAttribute('src');el('marks').replaceChildren()}
+ if(current>=0&&!isShown(current)){current=photos.findIndex((_,i)=>isShown(i));selected.clear();explicitSelection=false;if(current>=0)selected.add(current);pic.removeAttribute('src');el('marks').replaceChildren()}
  gridDirty=true;if(galleryOn)renderGrid();else if(current>=0)select(current,{keep:true})
 }
 function addPhoto(item){
@@ -365,8 +365,9 @@ function addPhoto(item){
 }
 async function select(i,e={}){
  if(!isShown(i))return
- if(e.keep){selected.add(i)}else if(e.shiftKey&&current>=0){for(let n=Math.min(i,current);n<=Math.max(i,current);n++)if(isShown(n))selected.add(n)}
- else if(e.ctrlKey&&selected.has(i)&&selected.size>1){selected.delete(i);i=[...selected].at(-1)}
+ if(!e.keep)explicitSelection=!!(e.ctrlKey||e.shiftKey||e.explicit)
+ if(e.keep){if(!explicitSelection)selected.add(i)}else if(e.shiftKey&&current>=0){for(let n=Math.min(i,current);n<=Math.max(i,current);n++)if(isShown(n))selected.add(n)}
+ else if(e.ctrlKey&&selected.has(i)){selected.delete(i);i=[...selected].at(-1)??i}
  else{if(!e.ctrlKey)selected.clear();selected.add(i)}
  current=i;let ticket=++serial;markSelection()
  Array.from(strip.children).forEach((b,j)=>b.classList.toggle('picked',selected.has(j)))
@@ -622,8 +623,9 @@ let recentSelection=new Set()
 function paintCheck(b){
  const ids=b.photoIds
  if(!ids)return
- const count=ids.reduce((n,i)=>n+Number(selected.has(i)),0)
- b.classList.toggle('picked',count===ids.length)
+ const count=explicitSelection?ids.reduce((n,i)=>n+Number(selected.has(i)),0):0
+ const active=!explicitSelection&&ids.length===1&&selected.has(ids[0])&&(b.dataset.i!==undefined||b.parentNode===strip)
+ b.classList.toggle('picked',active||count===ids.length)
  b.classList.toggle('partial',count>0&&count<ids.length)
  b.classList.toggle('fresh',ids.some(i=>photos[i]?.fresh))
  const check=b.querySelector('.photoCheck')
@@ -648,6 +650,8 @@ function checkable(b,ids){
  cb.onclick=e=>{
   e.stopPropagation()
   const valid=ids.filter(isShown)
+  if(!explicitSelection)selected.clear()
+  explicitSelection=true
   if(cb.checked){for(const i of valid)selected.add(i);acknowledge(valid)}
   else for(const i of valid)selected.delete(i)
   if(galleryOn)current=selected.has(current)?current:selected.values().next().value??-1
@@ -660,7 +664,7 @@ function markSelection(){
  for(const i of recentSelection)if(!selected.has(i)&&strip.children[i])paintCheck(strip.children[i])
  for(const i of selected)if(strip.children[i])paintCheck(strip.children[i])
  recentSelection=new Set(selected)
- el('total').textContent=order.length+(section==='Videos'?' Videos · ':' Medien · ')+selected.size+' gewählt'
+ el('total').textContent=order.length+(section==='Videos'?' Videos · ':' Medien · ')+(explicitSelection?selected.size:0)+' gewählt'
 }
 // Nur sichtbare Startbilder laden. Gleichzeitige Karten desselben Fotos teilen eine Anfrage.
 const visiblePhotos=new Map(),homeQueue=new Set(),pendingPhotos=new Set()
@@ -729,7 +733,7 @@ function tile(i){
  b.onclick=e=>{
   if(e.shiftKey&&order.includes(current)){
    let a=order.indexOf(current),z=order.indexOf(i)
-   selected=new Set(order.slice(Math.min(a,z),Math.max(a,z)+1));select(i,{keep:true})
+   explicitSelection=true;selected=new Set(order.slice(Math.min(a,z),Math.max(a,z)+1));select(i,{keep:true})
   }else select(i,e)
   acknowledge([...selected])
  }
@@ -754,6 +758,7 @@ function changeSize(value,save=true){
  if(save)savePrefs()
 }
 function selectAll(){
+ explicitSelection=true
  selected=new Set(galleryOn?order:photos.map((_,i)=>i).filter(isShown));if(current<0&&selected.size)current=selected.values().next().value
  Array.from(strip.children).forEach((b,i)=>b.classList.toggle('picked',selected.has(i)))
  acknowledge([...selected]);markSelection();notice(selected.size+' ausgewählt')
@@ -1126,7 +1131,7 @@ function showMenu(e){
   }
   make('hr',menu)
   item('Alle auswählen','Strg+A',selectAll)
-  item('Nur diese Datei auswählen','',()=>select(current))
+  item('Nur diese Datei auswählen','',()=>select(current,{explicit:true}))
   item('Vorschau vergrößern','Strg +',()=>changeSize(prefs.size+20))
   item('Vorschau verkleinern','Strg −',()=>changeSize(prefs.size-20))
   make('hr',menu)
@@ -1706,7 +1711,7 @@ function renderGrid(){
    const allowed=new Set(order)
    selected=new Set([...selected].filter(i=>allowed.has(i)));current=selected.values().next().value??-1
    markSelection()
-   el('total').textContent=buckets.size+' Gruppen · '+selected.size+' gewählt'
+   el('total').textContent=buckets.size+' Gruppen · '+(explicitSelection?selected.size:0)+' gewählt'
    gridDirty=false;layoutPhotos();return
   }
   order=order.filter(i=>groupsFor(photos[i]).some(g=>g[0]===album))

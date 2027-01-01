@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.1 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.2 · Zielversion 1.0.0
+
+## 0.13.2 · Galerieauswahl
+Ein Klick setzt den Rahmen. Häkchen und Auswahlzähler erscheinen bei ausdrücklicher Auswahl über die Kästchen, Strg, Umschalt oder Alle auswählen. Einzelbildaktionen bleiben verfügbar.
 
 ## 0.13.1 · Schneller NAS-Start
 Bei leerem Scanordner öffnet FotoSort den lokalen Katalog ohne NAS-Prüflauf. Nach einem unterbrochenen Import kann die Aktualisierung noch ausstehen. Unter Einstellungen → Speichern → NAS vollständig prüfen lassen sich die Prüfsummen manuell neu berechnen. Dabei bleiben Originale und Eingang unangetastet.
