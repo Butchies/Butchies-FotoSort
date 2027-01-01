@@ -16,6 +16,17 @@ MODELS = Path(__file__).resolve().parent / "models"
 MATCH = 0.38        # OpenCV empfiehlt 0.363 (Kosinus) für SFace
 MIN_NEW = 40        # kleinere Gesichter legen keine neue Person an
 SAMPLES = 20        # Ansichten, die pro Person gemerkt werden
+BLURRY = 35         # Schärfe (Laplace), darunter entsteht keine neue Person
+TRASH = '_FotoSort_Papierkorb'
+
+
+def rate(crop, face):
+    """(Schärfe, Güte) eines Gesichts: groß, scharf und von vorn ist am besten."""
+    sharp = float(cv2.Laplacian(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
+    right_x, left_x, nose_x = float(face[4]), float(face[6]), float(face[8])
+    turn = abs(nose_x-(right_x+left_x)/2) / max(abs(left_x-right_x), 1.0)
+    size = min(float(face[2]), float(face[3]), 220.0)
+    return sharp, float(face[-1]) * size * min(sharp, 300.0)**0.5 * max(0.2, 1.0-1.5*turn)
 
 
 def similarity(vector, samples):
@@ -46,13 +57,13 @@ class Faces:
         self.groups.setdefault(group, []).append(vector)
         self.next_id = max(self.next_id, group+1)
 
-    def match(self, vector, score, box, used):
+    def match(self, vector, score, box, used, blurry=False):
         """Gruppe für ein Gesicht, oder None wenn es keine Person ergeben soll."""
         best, group = max(((similarity(vector, refs), i) for i, refs in self.groups.items()
                            if i not in used), default=(-1.0, None))
         if similarity(vector, self.ignored) >= max(MATCH, best):
             return None
-        small = min(box[2], box[3]) < MIN_NEW
+        small = blurry or min(box[2], box[3]) < MIN_NEW
         if best >= MATCH:
             # nur gute, deutlich abweichende Ansichten dazulernen
             learn = not small and MATCH+0.07 <= best < 0.75 and len(self.groups[group]) < SAMPLES
@@ -65,7 +76,7 @@ class Faces:
             self.added.append((group, vector))
         return group
 
-    def scan(self, image):
+    def scan(self, image, known=lambda box: None):
         frame = cv2.cvtColor(np.asarray(image.convert('RGB')), cv2.COLOR_RGB2BGR)
         self.detector.setInputSize(image.size)
         _, faces = self.detector.detect(frame)
@@ -73,16 +84,24 @@ class Faces:
         # Große, sichere Gesichter zuerst zuordnen
         for face in sorted([] if faces is None else faces, key=lambda f: -float(f[2]*f[3]*f[-1])):
             box, score = tuple(map(int,face[:4])), float(face[-1])
-            if looks_like_statue(frame, box):
+            forced = known(box)   # vom Nutzer bereits benannt
+            if forced is None and looks_like_statue(frame, box):
                 continue
             crop = self.encoder.alignCrop(frame, face)
             vector = self.encoder.feature(crop).flatten().copy()
             vector /= max(np.linalg.norm(vector), 1e-9)
-            group = self.match(vector, score, box, used)
+            sharp, quality = rate(crop, face)
+            if forced is None:
+                group = self.match(vector, score, box, used, sharp < BLURRY)
+            else:
+                group = forced
+                if len(self.groups.get(group, [])) < SAMPLES and sharp >= BLURRY:
+                    self.learn(group, vector)
+                    self.added.append((group, vector))
             if group is None:
                 continue
             used.add(group)
-            yield group, box, score
+            yield group, box, round(quality, 1)
 
 
 def duplicate_groups(samples, names, together):

@@ -77,11 +77,31 @@ def checked_folder(value,label):
 
 def walk_files(root,recursive,failed):
     """Ein gesperrter Ordner auf dem NAS darf nicht den ganzen Scan abbrechen."""
-    for folder,_,names in os.walk(root,onerror=failed.append):
+    for folder,dirs,names in os.walk(root,onerror=failed.append):
+        dirs[:]=[d for d in dirs if d!=TRASH]
         for name in names:
             yield Path(folder)/name
         if not recursive:
             break
+
+
+def face_cover(im,box):
+    x,y,w,h=box
+    side=max(w,h)*1.32
+    cx,cy=x+w/2,y+h/2
+    crop=im.crop((int(cx-side/2),int(cy-side/2),int(cx+side/2),int(cy+side/2)))
+    return jpg(crop.resize((256,256)))
+
+
+def overlap(a,b):
+    w=max(0,min(a[0]+a[2],b[0]+b[2])-max(a[0],b[0]))
+    h=max(0,min(a[1]+a[3],b[1]+b[3])-max(a[1],b[1]))
+    inner=w*h
+    return inner/max(a[2]*a[3]+b[2]*b[3]-inner,1)
+
+
+def password_hash(password,salt):
+    return hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),200000).hex()
 
 
 class Studio:
@@ -93,6 +113,7 @@ class Studio:
         self._update=threading.Lock()
         self._pending=None
         self._message='Noch nicht geprüft'
+        self._unlocked=False
         self._prefs=dict(auto=True,small=False,mode=0,size=210,adaptive=True,fit="contain")
         try:
             self._prefs.update(json.loads(CONFIG.read_text('utf8')))
@@ -109,6 +130,7 @@ class Studio:
             db.execute('CREATE TABLE IF NOT EXISTS face_refs(id INTEGER PRIMARY KEY,vector BLOB NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS face_samples(grp INTEGER NOT NULL,vector BLOB NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS face_ignored(vector BLOB NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS face_covers(grp INTEGER PRIMARY KEY,quality REAL,image TEXT)')
             yield db
 
     def init(self):
@@ -160,6 +182,167 @@ class Studio:
                 groups.setdefault(gid,[]).append(vec)
         return groups
 
+    def _load_ai(self,db):
+        ai=Faces()
+        for gid,vectors in self._samples(db).items():
+            for vec in vectors:
+                ai.learn(gid,vec)
+        ai.ignored=[np.frombuffer(b,dtype='<f4') for (b,) in db.execute('SELECT vector FROM face_ignored')]
+        return ai
+
+    def _faces(self,db,ai,im,known=lambda box:None):
+        """Gesichter erkennen, neue Ansichten und das beste Vorschaubild speichern."""
+        detected=list(ai.scan(im,known))
+        for gid,vec in ai.added:
+            blob=vec.astype('<f4').tobytes()
+            if db.execute('SELECT 1 FROM face_refs WHERE id=?',(gid,)).fetchone():
+                db.execute('INSERT INTO face_samples VALUES (?,?)',(gid,blob))
+            else:
+                db.execute('INSERT INTO face_refs VALUES (?,?)',(gid,blob))
+        ai.added.clear()
+        for gid,box,quality in detected:
+            old=db.execute('SELECT quality FROM face_covers WHERE grp=?',(gid,)).fetchone()
+            if not old or quality>old[0]:
+                db.execute('INSERT OR REPLACE INTO face_covers VALUES (?,?,?)',(gid,quality,face_cover(im,box)))
+        return [[gid,*box,quality] for gid,box,quality in detected]
+
+    def covers(self):
+        with self._db() as db:
+            return {str(g):image for g,image in db.execute('SELECT grp,image FROM face_covers')}
+
+    def rebuild(self):
+        """Alle Gesichter neu erkennen. Vergebene Namen bleiben erhalten."""
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            self._stop.clear()
+            with self._db() as db:
+                row=db.execute("SELECT value FROM state WHERE key='names'").fetchone()
+                names={int(k):v for k,v in (json.loads(row[0]) if row else {}).items() if v.strip()}
+                first={}
+                for gid in sorted(names):
+                    first.setdefault(names[gid].strip().lower(),gid)
+                label={gid:first[name.strip().lower()] for gid,name in names.items()}
+                rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos')]
+                rows=[r for r in rows if not r[2].get('deleted')]
+                rows.sort(key=lambda r:(not any(f[0] in label for f in r[2]['faces']),r[0]))
+                for table in ('face_refs','face_samples','face_covers'):
+                    db.execute('DELETE FROM '+table)
+                ai=self._load_ai(db)
+                ai.next_id=max([0,*(g+1 for g in names),*(f[0]+1 for r in rows for f in r[2]['faces'])])
+                errors=0
+                changed={}
+                for number,(idx,path,item) in enumerate(rows):
+                    if self._stop.is_set():
+                        raise InterruptedError('Abgebrochen. Nichts wurde geändert.')
+                    named=[(label[f[0]],f[1:5],f) for f in item['faces'] if f[0] in label]
+                    try:
+                        im=preview(path)
+                        sx,sy=im.width/item['w'],im.height/item['h']
+                        def known(box,named=named,sx=sx,sy=sy):
+                            for gid,old,_ in named:
+                                if overlap(box,(old[0]*sx,old[1]*sy,old[2]*sx,old[3]*sy))>0.3:
+                                    return gid
+                        item.update(faces=self._faces(db,ai,im,known),w=im.width,h=im.height)
+                    except Exception:
+                        errors+=1
+                        if errors>max(5,len(rows)//10):
+                            raise InterruptedError('Zu viele Fotos nicht lesbar (NAS erreichbar?). Nichts wurde geändert.')
+                        item['faces']=[[gid,*f[1:]] for gid,_,f in named]
+                    db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
+                    changed[idx]=dict(faces=item['faces'],w=item['w'],h=item['h'])
+                    if number%20==0:
+                        window.evaluate_js(f"el('status').textContent='Personen {number+1} / {len(rows)}'")
+                kept={str(gid):names[gid] for gid in set(label.values())}
+                db.execute("INSERT OR REPLACE INTO state VALUES ('names',?)",(json.dumps(kept),))
+            for idx,data in changed.items():
+                if idx<len(self._files):
+                    self._files[idx]=(self._files[idx][0],{f[0] for f in data['faces']})
+            return dict(photos=changed,names=kept)
+        except InterruptedError as exc:
+            return dict(error=str(exc))
+        finally:
+            self._busy.release()
+
+    def _hidden(self,db):
+        row=db.execute("SELECT value FROM state WHERE key='hidden'").fetchone()
+        return json.loads(row[0]) if row else dict(salt='',hash='',names=[])
+
+    def hidden(self):
+        with self._db() as db:
+            data=self._hidden(db)
+        return dict(names=data['names'],set=bool(data['hash']),unlocked=self._unlocked)
+
+    def unlock(self,password):
+        with self._db() as db:
+            data=self._hidden(db)
+        self._unlocked=bool(data['hash']) and password_hash(password,data['salt'])==data['hash']
+        return self._unlocked
+
+    def lock(self):
+        self._unlocked=False
+
+    def hide_person(self,name,password):
+        name=name.strip().lower()
+        if not name:
+            return dict(error='Bitte der Person zuerst einen Namen geben.')
+        with self._db() as db:
+            data=self._hidden(db)
+            if not data['hash']:
+                if len(password)<4:
+                    return dict(error='Passwort: mindestens 4 Zeichen.')
+                data['salt']=os.urandom(16).hex()
+                data['hash']=password_hash(password,data['salt'])
+            elif password_hash(password,data['salt'])!=data['hash']:
+                return dict(error='Falsches Passwort.')
+            data['names']=sorted(set(data['names'])|{name})
+            db.execute("INSERT OR REPLACE INTO state VALUES ('hidden',?)",(json.dumps(data),))
+        self._unlocked=False
+        return {}
+
+    def unhide_person(self,name):
+        if not self._unlocked:
+            return dict(error='Zuerst mit Passwort entsperren.')
+        with self._db() as db:
+            data=self._hidden(db)
+            data['names']=[n for n in data['names'] if n!=name.strip().lower()]
+            db.execute("INSERT OR REPLACE INTO state VALUES ('hidden',?)",(json.dumps(data),))
+        return {}
+
+    def trash(self,indices):
+        """Fotos auf dem NAS in den Papierkorb-Ordner neben dem Original verschieben."""
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            if not window.create_confirmation_dialog(NAME,f'{len(indices)} Foto(s) löschen?\nSie werden auf dem Laufwerk in den Ordner {TRASH} verschoben.'):
+                return dict(removed=[])
+            removed=[]
+            failed=''
+            with self._db() as db:
+                for index in indices:
+                    source=self._files[index][0]
+                    folder=source.parent/TRASH
+                    dest=folder/source.name
+                    number=1
+                    try:
+                        folder.mkdir(exist_ok=True)
+                        while dest.exists():
+                            dest=folder/f'{source.stem} ({number}){source.suffix}'
+                            number+=1
+                        source.rename(dest)
+                    except OSError as exc:
+                        failed=str(exc)
+                        continue
+                    item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()[0])
+                    item.update(deleted=True,faces=[])
+                    db.execute('UPDATE photos SET path=?,data=? WHERE id=?',(str(dest),json.dumps(item),index))
+                    db.commit()
+                    self._files[index]=(dest,set())
+                    removed.append(index)
+            return dict(removed=removed,error='Nicht gelöscht: '+failed if failed else '')
+        finally:
+            self._busy.release()
+
     def _remap(self,db,mapping):
         """Gesichter auf neue Gruppen umhängen; Ziel None entfernt sie."""
         for idx,data in db.execute('SELECT id,data FROM photos').fetchall():
@@ -171,6 +354,12 @@ class Studio:
             if idx<len(self._files):
                 self._files[idx]=(self._files[idx][0],{f[0] for f in item['faces']})
         for old,new in mapping.items():
+            cover=db.execute('SELECT quality,image FROM face_covers WHERE grp=?',(old,)).fetchone()
+            db.execute('DELETE FROM face_covers WHERE grp=?',(old,))
+            if cover and new is not None:
+                best=db.execute('SELECT quality FROM face_covers WHERE grp=?',(new,)).fetchone()
+                if not best or cover[0]>best[0]:
+                    db.execute('INSERT OR REPLACE INTO face_covers VALUES (?,?,?)',(new,*cover))
             rows=[r[0] for r in db.execute('SELECT vector FROM face_refs WHERE id=? UNION ALL SELECT vector FROM face_samples WHERE grp=?',(old,old))]
             db.execute('DELETE FROM face_refs WHERE id=?',(old,))
             db.execute('DELETE FROM face_samples WHERE grp=?',(old,))
@@ -343,11 +532,7 @@ class Studio:
                         errors+=1
                         continue
                     if recognize and ai is None:
-                        ai=Faces()
-                        for gid,vectors in self._samples(db).items():
-                            for vec in vectors:
-                                ai.learn(gid,vec)
-                        ai.ignored=[np.frombuffer(b,dtype='<f4') for (b,) in db.execute('SELECT vector FROM face_ignored')]
+                        ai=self._load_ai(db)
                         ai.next_id=max(ai.next_id,next_group)
                     try:
                         im=preview(p)
@@ -357,21 +542,13 @@ class Studio:
                         thumb=im.copy()
                         thumb.thumbnail((360,265))
                         row['thumb']=jpg(thumb)
-                        detected=list(ai.scan(im)) if ai else []
+                        faces=self._faces(db,ai,im) if ai else []
                     except Exception:
-                        ai=None  # nicht gespeicherte Ansichten verwerfen
+                        ai=None
                         errors+=1
                         continue
                     if ai:
-                        for gid,vec in ai.added:
-                            blob=vec.astype('<f4').tobytes()
-                            if db.execute('SELECT 1 FROM face_refs WHERE id=?',(gid,)).fetchone():
-                                db.execute('INSERT INTO face_samples VALUES (?,?)',(gid,blob))
-                            else:
-                                db.execute('INSERT INTO face_refs VALUES (?,?)',(gid,blob))
-                        ai.added.clear()
                         next_group=max(next_group,ai.next_id)
-                    faces=[[g,*box] for g,box,score in detected]
                     row['faces']=faces
                     data=json.dumps(row)
                     db.execute('INSERT INTO photos VALUES (?,?,?)',(len(self._files),str(p),data))

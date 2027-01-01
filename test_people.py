@@ -54,3 +54,26 @@ class TestPeople(unittest.TestCase):
                 self.assertEqual(app._files[0][1], set())
                 with app._db() as db:
                     self.assertEqual(db.execute('SELECT COUNT(*) FROM face_ignored').fetchone()[0], 3)
+
+
+class TestManage(unittest.TestCase):
+    def test_trash_hide_rebuild(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            source = root/'Fotos'
+            source.mkdir()
+            Image.new('RGB', (480, 320)).save(source/'a.jpg')
+            with patch.object(desktop, 'CONFIG', root/'preferences.json'), patch.object(desktop, 'window', Mock(), create=True):
+                app = desktop.Studio()
+                app.scan(str(source), '', True, True)
+                self.assertEqual(app.rebuild()['names'], {})
+                self.assertTrue(app.hide_person('Anna', '12')['error'])
+                self.assertEqual(app.hide_person('Anna', 'geheim'), {})
+                self.assertTrue(app.unhide_person('Anna')['error'])
+                self.assertFalse(app.unlock('falsch'))
+                self.assertTrue(app.unlock('geheim'))
+                self.assertEqual(app.unhide_person('Anna'), {})
+                self.assertEqual(app.trash([0])['removed'], [0])
+                self.assertTrue((source/'_FotoSort_Papierkorb'/'a.jpg').is_file())
+                self.assertIn('0 neu', app.scan(str(source), '', True, False))
