@@ -58,7 +58,13 @@ def checked_folder(value,label):
     if not path.is_absolute():
         raise ValueError(label+r': Vollständigen Pfad eingeben, z. B. \\NAS\Fotos.')
     try:
-        path=path.resolve(strict=True)
+        try:
+            path=path.resolve(strict=True)
+        except PermissionError:
+            raise
+        except OSError:
+            # Manche NAS/Netzlaufwerke können den Pfad nicht auflösen, sind aber lesbar.
+            path=Path(os.path.abspath(path))
         with os.scandir(path) as entries:
             next(entries,None)
     except PermissionError:
@@ -66,6 +72,15 @@ def checked_folder(value,label):
     except (OSError,RuntimeError) as exc:
         raise ValueError(label+': Ordner nicht erreichbar. Netzwerk und Freigabenamen prüfen. '+str(exc))
     return path
+
+
+def walk_files(root,recursive,failed):
+    """Ein gesperrter Ordner auf dem NAS darf nicht den ganzen Scan abbrechen."""
+    for folder,_,names in os.walk(root,onerror=failed.append):
+        for name in names:
+            yield Path(folder)/name
+        if not recursive:
+            break
 
 
 class Studio:
@@ -104,7 +119,8 @@ class Studio:
 
     def choose_folder(self):
         choice=window.create_file_dialog(webview.FOLDER_DIALOG)
-        return str(Path(choice[0]).resolve()) if choice else ''
+        # Nicht auflösen: Das kann bei Netzlaufwerken fehlschlagen, geprüft wird später.
+        return str(choice[0]) if choice else ''
 
     def restore_library(self):
         if not self._busy.acquire(False):
@@ -222,8 +238,9 @@ class Studio:
             group_ids=[]
             window.evaluate_js('startImport()')
             added=skipped=errors=0
+            failed=[]
             with self._db() as db:
-                for p in (root.rglob('*') if recursive else root.glob('*')):
+                for p in walk_files(root,recursive,failed):
                     if self._stop.is_set():
                         break
                     if p.suffix.lower() not in FORMATS:
@@ -233,7 +250,11 @@ class Studio:
                         if skipped%500==0:
                             window.evaluate_js(f'importProgress({added},{skipped})')
                         continue
-                    if not p.is_file():
+                    try:
+                        if not p.is_file():
+                            continue
+                    except OSError:
+                        errors+=1
                         continue
                     if recognize and ai is None:
                         ai=Faces()
@@ -271,7 +292,7 @@ class Studio:
                     self._files.append((p,{f[0] for f in faces}))
                     added+=1
                     window.evaluate_js('addPhoto('+data+')')
-            return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'
+            return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'+(f' · {len(failed)} Ordner ohne Zugriff' if failed else '')
         finally:
             self._busy.release()
 
@@ -312,7 +333,8 @@ class Studio:
                 return 'Fotos auswählen'
             if not window.create_confirmation_dialog(NAME,f'{len(plan)} Kopien erstellen? Originale bleiben erhalten.\n'+'\n'.join(str(b) for _,b in sorted(plan)[:4])):
                 return 'Abgebrochen'
-            count=0
+            count=errors=0
+            reason=''
             self._stop.clear()
             for src,out in sorted(plan):
                 if self._stop.is_set():
@@ -322,7 +344,11 @@ class Studio:
                     count+=1
                 except FileExistsError:
                     pass
-            return f'{count} kopiert · {len(plan)-count} übersprungen'
+                except OSError as exc:
+                    errors+=1
+                    reason=str(exc)
+            result=f'{count} kopiert · {len(plan)-count-errors} übersprungen'
+            return result+(f' · {errors} Fehler: {reason}' if errors else '')
         finally:
             self._busy.release()
 

@@ -63,4 +63,7 @@ def copy_photo(src, dest):
             output.close()
             dest.unlink()
             raise
-    shutil.copystat(src,dest)
+    try:
+        shutil.copystat(src,dest)
+    except OSError:
+        pass  # Viele NAS erlauben das Setzen von Zeit/Attributen nicht; die Kopie ist vollständig.

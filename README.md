@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.5.2 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.5.3 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -61,3 +61,6 @@ Ab 0.5.1 speichert die lokale Datenbank zusätzlich Gesichtsmerkmale neuer Grupp
 
 ## 0.5.2 • Netzwerkpfade
 Unter Einrichtung die UNC-Adresse direkt in Fotoordner oder Zielordner eingeben, z. B. \\NAS\Meine Fotos oder \\192.168.178.20\Bilder. Alternativ ein verbundenes Netzlaufwerk wählen. Die Freigabe muss im aktuellen Windows-Konto erreichbar sein. Anmeldedaten ggf. im Explorer eingeben. Im unteren Zielfeld mit Enter speichern oder direkt kopieren. Ein ungültiges Ziel bricht den Kopiervorgang ab.
+
+## 0.5.3 • Netzlaufwerk
+Ein NAS, das Pfade nicht auflösen oder Dateizeiten nicht setzen kann, blockiert das Programm nicht mehr. Gesperrte Unterordner werden übersprungen und am Ende gezählt.

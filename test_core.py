@@ -18,3 +18,14 @@ class Tests(unittest.TestCase):
     def test_models(self):
         engine = Faces()
         self.assertEqual(list(engine.scan(Image.new('RGB',(320,320)))),[])
+
+
+class NetworkTests(unittest.TestCase):
+    def test_copy_without_timestamps(self):
+        from unittest.mock import patch
+        with TemporaryDirectory() as tmp:
+            src = Path(tmp)/'a.jpg'
+            src.write_bytes(b'Foto')
+            with patch('shutil.copystat', side_effect=PermissionError):
+                copy_photo(src, Path(tmp)/'b'/'a.jpg')
+            self.assertEqual((Path(tmp)/'b'/'a.jpg').read_bytes(), b'Foto')
