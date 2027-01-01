@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.12.1 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.12.2 · Zielversion 1.0.0
+
+## 0.12.2 · Fortschritt
+Beim Scan und NAS-Startimport zeigt ein eigenes Fenster den aktuellen Schritt, Laufzeit und verfügbare Zähler. Prozentwerte gelten für den jeweiligen Schritt. Beim Suchen und Gruppieren ist die Dauer offen. Stoppen wartet auf laufende Dateizugriffe. Bereits übertragene Dateien bleiben erhalten. Die Zusammenfassung bleibt bis zum Schließen sichtbar.
 
 ## 0.12.1 · Sony-WLAN
 Unter **Einstellungen → Verbindungen → Sony** startet das mitinstallierte, getrennte Open-Source-Programm [Camera Transfer 0.5.5 beta](https://github.com/dykomenko/camera-wifi-transfer/tree/90751f2692fcd2b7c04d2f069f8b1e980af4197a). Quellcode, Lizenz GPL-3.0 und Drittanbieterhinweise liegen unter CameraTransfer im Programmordner. Der Windows-Build erstellt das Programm separat aus dem festgelegten Quellstand. Für einen eigenen Build das dortige scripts/build.ps1 ausführen und den Inhalt des Paketordners einschließlich source vor Inno Setup unter CameraTransfer ablegen.
@@ -18,7 +21,7 @@ JPEG und ARW im Heimnetzmodus empfangen. Sobald die Übertragung abgeschlossen i
 Kein automatischer Vollzugriff auf die Cloud und kein Überschreiben fremder Google-Originale. Die Verbindung verwendet die [Auswahl- und Upload-Berechtigungen](https://developers.google.com/photos/overview/authorization). Der Takeout-Vergleich bleibt auch ohne Anmeldung verfügbar.
 
 ## Automatischer NAS-Import
-Unter **Scan & Ordner** einen separaten Eingang und die NAS-Freigabe angeben. „NAS-Import bei jedem Start“ aktivieren, Unterordner und Sortierung wählen und einmal bestätigen. Bei bestehenden Installationen ist die Funktion zunächst aus. „Deaktivieren“ beendet den Startimport.
+Unter **Scan & Ordner** oben den Scanordner für neue Fotos, unten den NAS-Hauptordner wählen. **Speichern und abgleichen** einmal bestätigen. Danach läuft der Import bei jedem Start. Die Galerie zeigt die NAS-Fotothek. Unter Einstellungen → Speichern lässt sich der automatische Abgleich deaktivieren. Die separate lokale Fotothek bleibt verfügbar.
 
 **Achtung:** Nach erfolgreicher Übertragung löscht FotoSort die Quelldatei dauerhaft, auch wenn bereits eine bytegleiche Datei mit anderem Namen auf dem NAS liegt. Nach dem Verschieben ist das NAS möglicherweise die einzige Kopie. Separate Sicherung vorhalten. Keine synchronisierten Cloud-Ordner als Eingang verwenden. Die Datei .butchies-fotosort-id im Ziel dient der Wiedererkennung.
 

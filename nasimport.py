@@ -121,7 +121,7 @@ def layout(root,src,nas,city,day,folder_mode):
     return (base/'RAW' if src.suffix.lower() in RAW else base)/src.name
 
 
-def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False):
+def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None):
     check_roots(root,nas)
     db.execute('CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,sha TEXT)')
     index={}
@@ -133,7 +133,27 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
                 break
             if p.suffix.lower() in FORMATS and not linked(p) and not excluded(p):
                 yield p
-    for i,p in enumerate(files(nas,True)):
+    def stage(parent,recurse,title,phase):
+        if not report:
+            yield from enumerate(files(parent,recurse))
+            return
+        batch=[]
+        report(title)
+        for p in files(parent,recurse):
+            batch.append(p)
+            if len(batch)%100==0:
+                report(title,detail=f'{len(batch)} Fotos gefunden')
+        for i,p in enumerate(batch):
+            if stop.is_set():
+                break
+            def update(label=phase):
+                report(label,i,len(batch),p.name,
+                       f'{copied} übertragen · {duplicates} Dubletten · {len(errors)} Fehler' if parent==root else f'{len(errors)} Fehler')
+            update()
+            yield i,p
+        if not stop.is_set():
+            report(phase,len(batch),len(batch),detail=f'{copied} übertragen · {duplicates} Dubletten · {len(errors)} Fehler' if parent==root else '')
+    for i,p in stage(nas,True,'NAS durchsuchen','NAS-Dateien prüfen'):
         if i%100==0:
             progress(f'NAS prüfen · {i} Fotos')
             db.commit()
@@ -147,11 +167,14 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
                     sha=digest(f,stop)
                 db.execute('INSERT OR REPLACE INTO hashes VALUES (?,?,?)',(str(p),stamp,sha))
             index.setdefault(sha,p)
+        except InterruptedError:
+            if stop.is_set(): break
+            raise
         except OSError as e:
             errors.append(e)
     db.commit()
     events={}
-    for i,p in enumerate(files(root,recursive)):
+    for i,p in stage(root,recursive,"Eingangsordner durchsuchen","Übertragen und SHA-256 prüfen"):
         if i%10==0:
             progress(f'Import · {copied} übertragen · {duplicates} Dubletten')
         try:
@@ -185,6 +208,9 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
                 finish(p,dst,stamp,sha,stop,record)
             duplicates+=int(duplicate)
             copied+=int(not duplicate)
+        except InterruptedError:
+            if stop.is_set(): break
+            raise
         except Exception as e:
             errors.append(f'{p.name} · {e}')
     return f'{copied} übertragen · {duplicates} Dubletten · {len(errors)} Fehler'+(' · '+str(errors[0]) if errors else '')

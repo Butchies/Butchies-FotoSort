@@ -107,3 +107,23 @@ class ImportTests(unittest.TestCase):
             self.assertIn('0 übertragen',self.app.camera_import(str(self.src))['message'])
             self.assertIn('error',self.app.camera_import(str(self.nas)))
             self.assertTrue(p.exists())
+
+    def test_progress_and_stop_before_transfer(self):
+        p=self.photo(self.src/'a.jpg')
+        self.photo(self.nas/'old.jpg','blue')
+        seen=[]
+        original=self.app._report
+        def meter(*args,**kwargs):
+            original(*args,**kwargs)
+            data=self.app.scan_progress()
+            seen.append(data)
+            if data['phase'].startswith('Übertragen') and data['file']:
+                self.app.control('stop')
+        with patch.object(self.app,'_report',meter):
+            self.assertIn('Gestoppt',self.start())
+        self.assertTrue(p.exists())
+        self.assertTrue(any(x['total']==1 and x['file']=='old.jpg' for x in seen))
+        self.assertTrue(any(x['total']==1 and x['file']=='a.jpg' for x in seen))
+        self.assertEqual(self.app.init()['source'],str(self.nas))
+        self.assertEqual(self.app.init()['nasImport']['source'],str(self.src))
+        self.assertIn('1 übertragen',self.app.import_nas()['message'])

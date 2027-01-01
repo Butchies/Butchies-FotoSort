@@ -131,6 +131,7 @@ class Studio:
         self._root=self._dest=None
         self._busy=threading.Lock()
         self._stop=threading.Event()
+        self._meter={}
         self._update=threading.Lock()
         self._pending=None
         self._message='Noch nicht geprüft'
@@ -185,6 +186,12 @@ class Studio:
             return dict(error=f'Auf {server} wurde keine Freigabe gefunden.')
         return dict(paths=[f'\\\\{server}\\{name}' for name in found])
 
+    def _report(self,phase,done=0,total=None,file='',detail='',canStop=True):
+        self._meter=dict(phase=phase,done=done,total=total,file=file,detail=detail,canStop=canStop)
+
+    def scan_progress(self):
+        return self._meter
+
     def restore_library(self):
         if not self._busy.acquire(False):
             return
@@ -192,12 +199,15 @@ class Studio:
             self._files=[]
             with self._db() as db:
                 cfg=self._state(db,'nasImport',None)
+                total=db.execute('SELECT COUNT(*) FROM photos').fetchone()[0]
+                self._report('Galerie laden',0,total,canStop=False)
                 for path,data in db.execute('SELECT path,data FROM photos ORDER BY id'):
                     item=json.loads(data)
                     self._files.append((Path(path),{f[0] for f in item['faces']}))
                     if cfg and (not Path(path).is_relative_to(Path(cfg['dest'])) or archived_path(Path(path))):
                         item=dict(deleted=True,faces=[],thumb='',name='',folder='',city='',day='')
                     window.evaluate_js('addPhoto('+json.dumps(item)+')')
+                    self._report('Galerie laden',len(self._files),total,canStop=False)
         finally:
             self._busy.release()
 
@@ -1296,9 +1306,13 @@ class Studio:
                     if not saved:
                         return dict(cancelled=True)
                     source,dest,recursive,folder_mode=[saved[k] for k in ('source','dest','recursive','folder')]
+                self._report('Eingangsordner prüfen',detail=source)
                 root=checked_folder(source,'Eingang').resolve(strict=True)
+                self._report('NAS-Verbindung prüfen',detail=dest)
                 nas=checked_folder(dest,'NAS').resolve(strict=True)
                 nasimport.check_roots(root,nas)
+                if self._stop.is_set():
+                    return dict(message='Gestoppt')
                 config=dict(source=str(root),dest=str(nas),recursive=recursive,folder=folder_mode)
                 if automatic and config!= {k:saved[k] for k in config}:
                     raise ValueError('Ordnerzuordnung geändert.')
@@ -1315,6 +1329,8 @@ class Studio:
                     if not marker.exists():
                         with marker.open('x',encoding='ascii') as f:
                             f.write(os.urandom(24).hex())
+                if self._stop.is_set():
+                    return dict(message='Gestoppt')
                 config['token']=marker.read_text('ascii')
                 if len(config['token'])!=48 or linked(marker):
                     raise ValueError('NAS-Kennung ungültig.')
@@ -1355,10 +1371,10 @@ class Studio:
                         lookup[out]=idx
                 def progress(msg):
                     window.evaluate_js("el('status').textContent="+json.dumps(msg))
-                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress)
+                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress,report=self._report)
                 self._files=[(Path(p),{f[0] for f in json.loads(d)['faces']}) for p,d in db.execute('SELECT path,data FROM photos ORDER BY id')]
             if not self._stop.is_set():
-                progress('NAS-Fotothek aktualisieren …')
+                self._report('NAS-Fotothek aktualisieren')
                 result+=' · '+self._scan(str(nas),'',True,True,True)
             else:
                 result='Gestoppt · '+result
@@ -1373,6 +1389,8 @@ class Studio:
         if not self._busy.acquire(False):
             return
         try:
+            self._stop.clear()
+            self._report('Ordner prüfen',detail=source)
             return self._scan(source,dest,recursive,recognize)
         finally:
             self._busy.release()
@@ -1388,8 +1406,6 @@ class Studio:
             return str(exc)
         if target_dir and target_dir.is_relative_to(root):
             return 'Ziel außerhalb des Fotoordners wählen.'
-        if not silent:
-            self._stop.clear()
         with self._db() as db:
             if db.execute('SELECT COUNT(*) FROM photos').fetchone()[0]!=len(self._files):
                 return 'Fotothek wurde geändert. Bitte neu öffnen.'
@@ -1405,12 +1421,21 @@ class Studio:
         emit('startImport()')
         added=skipped=errors=0
         failed=[]
+        self._report('Fotos suchen')
+        batch=[]
+        for p in walk_files(root,recursive,failed):
+            if self._stop.is_set():
+                break
+            if p.suffix.lower() in FORMATS:
+                batch.append(p)
+                if len(batch)%100==0:
+                    self._report('Fotos suchen',detail=f'{len(batch)} gefunden')
         with self._db() as db:
-            for p in walk_files(root,recursive,failed):
+            for i,p in enumerate(batch):
                 if self._stop.is_set():
                     break
-                if p.suffix.lower() not in FORMATS:
-                    continue
+                self._report('Fotos und Gesichter analysieren' if recognize else 'Fotos einlesen',
+                             i,len(batch),detail=f'{added} neu · {skipped} bekannt · {errors} Fehler')
                 if p in known:
                     skipped+=1
                     if skipped%500==0:
@@ -1451,6 +1476,7 @@ class Studio:
                 added+=1
                 emit('addPhoto('+data+')')
         if ai and added:
+            self._report('Personen zuordnen',detail=f'{added} neue Fotos · {skipped} bekannt',canStop=False)
             emit("el('status').textContent='Personen einsortieren …'")
             with self._db() as db:
                 result=self._regroup(db)

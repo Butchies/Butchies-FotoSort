@@ -144,6 +144,16 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 #zoomText{font-variant-numeric:tabular-nums;min-width:4em;text-align:center}
 @media(max-width:1300px){#viewerBar #question,#viewerBar .divider{display:none}}
 .connections{min-width:0;overflow-wrap:anywhere}.connections button{margin:4px 6px 5px 0}.connections p{white-space:pre-wrap;line-height:1.45;margin:10px 0}.connections h3{margin:16px 0 4px}.connections summary{cursor:pointer;color:#00666d;margin:12px 0}.accountState{background:#d1eff2;color:#00666d;padding:5px 12px;border-radius:20px;font-size:.9em}
+#scanBox{width:min(510px,85vw);padding:26px;border:1px solid #d6e4e6;border-radius:20px;box-shadow:0 18px 80px #102f3940;text-align:left}
+#scanBox::backdrop{background:#102f3959;backdrop-filter:blur(3px)}
+#scanBox .row{justify-content:space-between;align-items:center}
+#scanBox small{color:#006e75;font-weight:650;font-size:14px}
+#scanBox strong{font-size:20px;display:block;margin:18px 0 10px}
+#scanBox progress{accent-color:#007b83;display:block;width:100%;height:13px;margin:12px 0}
+#scanBox p{overflow-wrap:anywhere;line-height:1.55;color:#425460;margin:9px 0}
+#scanBox #scanWait{color:#905900}
+#scanBox #scanFile{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#scanBox #scanStop{padding:9px 18px;margin-top:8px}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -154,20 +164,25 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 <svg viewBox="0 0 280 150" style="width:100%;height:auto;max-height:160px" fill="none">
 <g transform="rotate(-12 105 85)" stroke="#007b83"><rect x="34" y="24" width="157" height="105" rx="11" fill="#d1eff2"/><path d="M37 99l41-35 22 17 26-21 58 47"/></g>
 <g transform="rotate(8 170 86)" stroke="#007b83"><rect x="90" y="23" width="155" height="105" rx="10" fill="#ffffff"/><circle cx="200" cy="52" r="13" fill="#007b83"/><path d="M91 96l43-40 49 44 26-19 35 26v11q0 10-10 10H100q-10 0-10-10Z" fill="#87dbe2"/><path d="M104 108l39-32 43 40" stroke="#007b83"/></g></svg>
-<div class="local"><span data-i="ok"></span> Lokale Fotoanalyse</div></div>
+<div class="local"><span data-i="ok"></span> Lokale Fotoanalyse</div><button id="switchSetup" onclick="localOnly=!localOnly;home(true,true)"></button></div>
 <div id="form">
 <label for="source">Fotoordner </label><div class="row pathrow"><input id="source" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Fotos" oninput="folderInput()"><button class="picker" onclick="pick('source')" title="Fotoordner auswählen" data-i="folder">Durchsuchen</button></div>
 <div class="choices"><label><input id="recursive" type="checkbox" checked> Unterordner</label><label><input id="recognize" type="checkbox" checked> Gesichter gruppieren</label></div>
-<div class="choices"><label><input id="nasAuto" type="checkbox" onchange="nasMode()"> NAS-Import bei jedem Start</label><button id="nasStop" hidden onclick="disableNas()">Deaktivieren</button></div>
 <label for="dest">Zielordner <em>Optional</em></label><div class="row pathrow"><input id="dest" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Sortiert" oninput="folderInput()"><button class="picker" onclick="pick('dest')" title="Zielordner auswählen" data-i="folder">Durchsuchen</button></div>
-<label>Sortierung beim Kopieren</label><select id="sortMode"><option>Ort → Datum</option><option>Person → Ort → Datum</option><option>Person</option><option>Ort → Ordner</option></select>
+<label id="sortLabel">Sortierung beim Kopieren</label><select id="sortMode"><option>Ort → Datum</option><option>Person → Ort → Datum</option><option>Person</option><option>Ort → Ordner</option></select>
 <p id="safety">Beim Scan bleiben deine Originale unverändert.</p>
 <div class="row"><button id="backHome" hidden onclick="home(false)">Zurück</button><button id="launch" class="gold flex" onclick="beginScan()" disabled>Fotothek erstellen <span data-i="right"></span></button></div>
 </div></div></section>
 <main ondblclick="el('tools').hidden=false"><div id="viewer"><img id="photo" draggable="false"><div id="marks"></div></div><div id="viewerBar"><div id="zoomButtons"><button title="Verkleinern" onclick="zoomAt(.8)">−</button><span id="zoomText">1,00×</span><button title="Vergrößern" onclick="zoomAt(1.25)">+</button><button onclick="fitWindow()">Einpassen</button></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></div></main>
 <div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
 <section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="renderGrid()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
-<dialog id="modal"><h2><span data-i="gear" class="amber"></span><span id="title"></span><button class="flat" data-i="x" onclick="el('modal').close()"></button></h2><div id="body"><nav></nav><article></article></div></dialog><div id="notice" hidden></div>
+<dialog id="scanBox" aria-labelledby="scanTitle" onclose="el('scanBar').hidden=false">
+<div class="row"><small id="scanTitle"></small><small id="scanTime"></small></div>
+<strong id="scanPhase" role="status"></strong>
+<progress id="scanBar" aria-label="Fortschritt im aktuellen Schritt"></progress>
+<p id="scanFile"></p><p id="scanInfo"></p><p id="scanWait"></p>
+<div class="row"><b id="scanCount"></b><button id="scanStop">Stoppen</button></div>
+</dialog><dialog id="modal"><h2><span data-i="gear" class="amber"></span><span id="title"></span><button class="flat" data-i="x" onclick="el('modal').close()"></button></h2><div id="body"><nav></nav><article></article></div></dialog><div id="notice" hidden></div>
 <script>
 const el=id=>document.getElementById(id),pic=el('photo'),strip=el('strip'),panel=document.querySelector('article'),nav=document.querySelector('nav')
 const symbols={people:'M2 21v-2a7 5 0 0 1 14 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 4q6 4 0 7 M18 14q4 1 4 6',pin:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0',gear:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',min:'M5 12h14',max:'M5 5h14v14H5Z',x:'M5 5l14 14M19 5L5 19',folder:'M2 19V5h7l3 3h9v3M2 19l3-8h17l-3 8Z',pen:'M3 21l5-1L21 7l-4-4L4 16Z M14 6l4 4',refresh:'M21 4v6h-6 M3 20v-6h6 M21 10A9 9 0 0 0 4 8 M3 14a9 9 0 0 0 17 2',ok:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7',tick:'M4 13l5 5L20 6',copy:'M8 7h12v15H8Z M5 17H3V2h12v2',left:'M15 4l-8 8 8 8',right:'M9 4l8 8-8 8',photo:'M2 4h20v16H2Z M2 17l6-6 4 4 3-3 7 6 M16 8a1 1 0 1 1 0 .1'}
@@ -458,7 +473,7 @@ function openButton(){el('open').innerHTML=icon('folder')+'Scan & Ordner'}
 function cleanFolder(s){return s.trim().replace(/^"(.*)"$/,'$1').replace(/^\/\/.*/,v=>v.replaceAll('/','\\'))}
 function folderInput(){
  source=cleanFolder(el('source').value);dest=cleanFolder(el('dest').value)
- el('launch').disabled=!source||busy
+ el('launch').disabled=!source||(!localOnly&&!dest)||busy
 }
 // Nur \\NAS ohne Freigabe: Freigaben anzeigen, Auswahl wird ins Feld übernommen.
 async function offerShares(value,use){
@@ -488,7 +503,12 @@ async function destination(){
  return setTarget(chosen,notice)
 }
 function targetSettings(){
- make('p',panel,'Zielordner oder Netzwerkpfad')
+ if(prefs.nasImport){
+  make('b',panel,'NAS-Hauptordner')
+  make('p',panel,prefs.nasImport.dest)
+  action('Automatischen Abgleich deaktivieren',async()=>{el('modal').close();await disableNas()})
+ }
+ make('p',panel,'Separates Kopierziel')
  let row=make('div',panel);row.className='row'
  let entry=make('input',row);entry.className='flex';entry.placeholder=String.raw`\\NAS\Fotos sortiert`;entry.value=el('path').value;entry.spellcheck=false
  let browse=make('button',row,'Durchsuchen …')
@@ -1359,40 +1379,106 @@ function moment(day,ids){
  }
  show(0)
 }
+let localOnly=false
 function nasMode(){
- const on=el('nasAuto').checked
+ const on=!localOnly
+ el('switchSetup').hidden=!!prefs.nasImport
+ el('switchSetup').textContent=on?'Nur lokale Fotothek einrichten':'Zur NAS-Einrichtung'
+ el('intro').querySelector('h1').textContent=on?'NAS-Fotothek':prefs.source?'Fotothek ergänzen':'Lokale Fotothek'
+ el('intro').querySelector('p').textContent=on?'Bei jedem Start gleicht FotoSort den Scanordner mit dem NAS ab. Neue Fotos werden automatisch einsortiert. Die Galerie verwendet die Bilder auf dem NAS.':'Fotos direkt im gewählten Ordner ansehen und verwalten.'
+ el('recognize').parentElement.hidden=on
+ el('source').placeholder=on?'Ordner für neue Bilder':'Fotoordner'
+ el('dest').placeholder=on?String.raw`\\NAS\Fotos`:'Optionaler Kopierordner'
+ el('sortLabel').textContent=on?'Ablage auf dem NAS':'Sortierung beim Kopieren'
  el('recognize').disabled=on
  if(on)el('recognize').checked=true
- el('safety').textContent=on?'NAS wird Hauptfotothek. Nach SHA-256-Prüfung werden auch identische Quelldateien gelöscht.':'Beim Scan bleiben deine Originale unverändert.'
- el('form').querySelector('[for=dest]').textContent=on?'NAS-Hauptfotothek':'Zielordner (optional)'
- el('form').querySelector('[for=source]').textContent=on?'Eingangsordner':'Fotoordner'
+ el('safety').textContent=on?'Nach SHA-256-Abgleich löscht FotoSort die Dateien im Scanordner dauerhaft, auch bei identischen NAS-Kopien.':'Beim Scan bleiben deine Originale unverändert.'
+ el('form').querySelector('[for=dest]').textContent=on?'NAS-Hauptordner':'Zielordner (optional)'
+ el('form').querySelector('[for=source]').textContent=on?'Scanordner':'Fotoordner'
  for(const opt of el('sortMode').options)opt.disabled=on&&[1,2].includes(opt.index)
  if(on&&el('sortMode').selectedOptions[0].disabled)el('sortMode').selectedIndex=0
- el('launch').firstChild.textContent=on?'NAS-Import starten ':prefs.source?'Nur neue Bilder scannen ':'Fotothek erstellen '
+ el('launch').firstChild.textContent=on?(prefs.nasImport?'Jetzt abgleichen ':'Speichern und abgleichen '):prefs.source?'Nur neue Bilder scannen ':'Fotothek erstellen '
 }
 async function restoreRows(){restoring=true;try{await api.restore_library()}finally{restoring=false}}
+let meterRun=0
+async function withProgress(title,work){
+ const box=el('scanBox'),bar=el('scanBar'),stop=el('scanStop'),started=Date.now(),run=++meterRun
+ let stopping=false,polling=false,latest=started,stamp=''
+ const elapsed=()=>Math.floor((Date.now()-started)/1000)
+ function paint(p){
+  const key=JSON.stringify(p)
+  if(key!==stamp){latest=Date.now();stamp=key}
+  el('scanPhase').textContent=p.phase
+  el('scanFile').textContent=p.file||''
+  el('scanInfo').textContent=p.detail||''
+  if(p.total>0){
+   bar.max=p.total;bar.value=p.done
+   el('scanCount').textContent=p.done.toLocaleString('de-DE')+' von '+p.total.toLocaleString('de-DE')+' · '+Math.floor(100*p.done/p.total)+' %'
+  }else{
+   bar.removeAttribute('value');el('scanCount').textContent=''
+  }
+  stop.disabled=stopping||p.canStop===false
+ }
+ function clock(){
+  const s=elapsed()
+  el('scanTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min'
+  el('scanWait').textContent=stopping?'Stopp angefordert. Laufender Dateizugriff wird beendet.':Date.now()-latest>15000?'Seit '+Math.floor((Date.now()-latest)/1000)+' Sekunden keine neue Rückmeldung.':''
+ }
+ bar.hidden=false;box.oncancel=e=>e.preventDefault()
+ el('scanTitle').textContent=title
+ stop.textContent='Stoppen';stop.disabled=false
+ stop.onclick=()=>{stopping=true;stop.disabled=true;clock();control('stop')}
+ paint({phase:'Verbindung prüfen …'});clock();box.showModal()
+ const tick=setInterval(async()=>{
+  clock()
+  if(polling)return
+  polling=true
+  try{
+   const p=await api.scan_progress()
+   if(meterRun===run&&p?.phase)paint(p)
+  }catch{}finally{polling=false}
+ },350)
+ let result
+ try{result=await work();return result}
+ catch(e){result='Fehler · '+String(e);throw e}
+ finally{
+  clearInterval(tick);meterRun++;clock()
+  if(result){
+   el('scanPhase').textContent='Ergebnis'
+   bar.hidden=true;el('scanCount').textContent='';el('scanWait').textContent='';el('scanFile').textContent=''
+   el('scanInfo').textContent=result;stop.disabled=false;stop.textContent='Schließen'
+   stop.onclick=()=>box.close();box.oncancel=null
+  }else box.close()
+ }
+}
 async function runNas(auto){
+ return withProgress('NAS-Import',()=>nasWork(auto))
+}
+async function nasWork(auto){
  const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3)
  if(r.cancelled&&!auto)return
  Object.assign(prefs,await api.init())
- if(!auto&&!prefs.nasImport)return notice(r.error)
+ if(!auto&&!prefs.nasImport)return r.error||r.message
  photos=[];order=[];strip.replaceChildren();selected.clear();current=-1;pic.removeAttribute('src');el('marks').replaceChildren()
  names=prefs.names||{};hidden=await api.hidden();source=prefs.source;dest=prefs.dest
  loading=true;openLibrary()
  await restoreRows()
- notice(r.error||r.message)
+ return r.error||r.message
 }
 async function disableNas(){
  await api.stop_import();Object.assign(prefs,await api.init());home(true);notice('Automatischer Import deaktiviert')
 }
-function home(value){
+function home(value,keep=false){
+ if(!keep)localOnly=false
  setup=value;document.body.classList.toggle('setup',value);el('home').hidden=!value
  if(value){
   source=prefs.source||'';dest=el('path').value||prefs.dest||''
   el('recursive').checked=prefs.recursive!==false;el('recognize').checked=prefs.recognize!==false
   el('sortMode').selectedIndex=prefs.mode
-  el('nasAuto').checked=!!prefs.nasImport;el('nasStop').hidden=!prefs.nasImport
-  if(prefs.nasImport){
+  if(!localOnly&&prefs.source&&!prefs.dest&&prefs.source.startsWith('\\')){
+   dest=prefs.source;source=''
+  }
+  if(prefs.nasImport&&!localOnly){
    source=prefs.nasImport.source;dest=prefs.nasImport.dest;el('recursive').checked=prefs.nasImport.recursive
    el('sortMode').selectedIndex=prefs.nasImport.folder?3:0
   }
@@ -1407,7 +1493,7 @@ function updateFolders(){
  for(let [key,value] of [['source',source],['dest',dest]]){
   el(key).value=value;el(key).title=value
  }
- el('launch').disabled=!source||busy
+ el('launch').disabled=!source||(!localOnly&&!dest)||busy
  nasMode()
 }
 async function pick(key){
@@ -1434,16 +1520,15 @@ async function beginScan(){
   if(await offerShares(source,p=>{source=p;updateFolders()}))return
   if(dest&&await offerShares(dest,p=>{dest=p;updateFolders()}))return
   el('mode').selectedIndex=el('sortMode').selectedIndex;savePrefs()
-  if(el('nasAuto').checked){
+  if(!localOnly){
    if(!dest)return notice('NAS-Hauptfotothek angeben')
    return await runNas(false)
   }
   if(prefs.nasImport){await api.stop_import();prefs.nasImport=null}
   let rec=el('recursive').checked,faces=el('recognize').checked
-  let msg=await api.scan(source,dest,rec,faces)
-  if(setup){notice(msg);return}
+  await withProgress('Fotothek scannen',()=>api.scan(source,dest,rec,faces))
+  if(setup)return
   Object.assign(prefs,{source,dest,recursive:rec,recognize:faces})
-  notice(msg)
  }finally{
   busy=false;loading=false;el("form").inert=false;openButton();updateFolders()
   await refreshLibrary()
@@ -1584,6 +1669,11 @@ function renderGrid(){
  gridDirty=false;markSelection();layoutPhotos()
 }
 function studioCheck(){
+ const meter=el('scanBox')
+ meter.showModal()
+ const visible=meter.offsetWidth>0&&el('scanBar').offsetWidth>0&&el('scanStop').offsetWidth>0
+ meter.close()
+ if(!visible)return false
  const portrait=fittedSize(1200,600,600,1800,1)
  const landscape=fittedSize(900,600,1800,600,1)
  const enlarged=fittedSize(900,600,1800,600,2)
