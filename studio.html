@@ -154,6 +154,14 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 #scanBox #scanWait{color:#905900}
 #scanBox #scanFile{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #scanBox #scanStop{padding:9px 18px;margin-top:8px}
+#grid .checkable,#strip .checkable{position:relative}
+#grid .checkable:after,#strip .checkable:after{display:none}
+#grid .checkable.fresh:after,#strip .checkable.fresh:after{content:'Neu';display:block;position:absolute;top:7px;right:7px;background:#00666d;color:white;font:650 12px/21px 'Segoe UI',sans-serif;padding:0 8px;width:auto;border-radius:20px;pointer-events:none;box-shadow:0 1px 5px #0003}
+#grid .photoCheck,#strip .photoCheck{position:absolute;z-index:2;left:7px;top:7px;width:21px;height:21px;appearance:none;margin:0;padding:0;cursor:pointer;background:#ffffffb8;border:2px solid white;box-shadow:0 0 0 1px #253e4959,0 1px 4px #0005;border-radius:50%;display:grid;place-items:center}
+#grid .photoCheck:is(:checked,:indeterminate),#strip .photoCheck:checked{background:#007b83;color:white}
+.photoCheck:checked:before{content:'✓';font:bold 14px/1 sans-serif}
+.photoCheck:indeterminate:before{content:'−';font:bold 15px/1 sans-serif}
+#form .choices{flex-wrap:wrap;gap:8px 14px;font-size:.95em}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -167,7 +175,7 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 <div class="local"><span data-i="ok"></span> Lokale Fotoanalyse</div><button id="switchSetup" onclick="localOnly=!localOnly;home(true,true)"></button></div>
 <div id="form">
 <label for="source">Fotoordner </label><div class="row pathrow"><input id="source" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Fotos" oninput="folderInput()"><button class="picker" onclick="pick('source')" title="Fotoordner auswählen" data-i="folder">Durchsuchen</button></div>
-<div class="choices"><label><input id="recursive" type="checkbox" checked> Unterordner</label><label><input id="recognize" type="checkbox" checked> Gesichter gruppieren</label></div>
+<div class="choices"><label><input id="recursive" type="checkbox" checked> Unterordner</label><label><input id="recognize" type="checkbox" checked> Gesichter gruppieren</label><label><input id="locations" type="checkbox" checked> Orte zuordnen</label></div>
 <label for="dest">Zielordner <em>Optional</em></label><div class="row pathrow"><input id="dest" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Sortiert" oninput="folderInput()"><button class="picker" onclick="pick('dest')" title="Zielordner auswählen" data-i="folder">Durchsuchen</button></div>
 <label id="sortLabel">Sortierung beim Kopieren</label><select id="sortMode"><option>Ort → Datum</option><option>Person → Ort → Datum</option><option>Person</option><option>Ort → Ordner</option></select>
 <p id="safety">Beim Scan bleiben deine Originale unverändert.</p>
@@ -351,12 +359,12 @@ function addPhoto(item){
  }
  let b=make('button',strip);b.title=item.name;b.hidden=!isShown(i)
  b.style.backgroundImage='url('+item.thumb+')'
- b.onclick=e=>select(i,e);if(!i&&!galleryOn)select(i)
+ checkable(b,[i]);b.onclick=e=>{select(i,e);acknowledge([...selected])};if(!i&&!galleryOn&&!setup)select(i)
  el('status').textContent=photos.length+' Fotos'
 }
 async function select(i,e={}){
  if(!isShown(i))return
- if(e.keep){selected.add(i)}else if(e.shiftKey&&current>=0){for(let n=Math.min(i,current);n<=Math.max(i,current);n++)selected.add(n)}
+ if(e.keep){selected.add(i)}else if(e.shiftKey&&current>=0){for(let n=Math.min(i,current);n<=Math.max(i,current);n++)if(isShown(n))selected.add(n)}
  else if(e.ctrlKey&&selected.has(i)&&selected.size>1){selected.delete(i);i=[...selected].at(-1)}
  else{if(!e.ctrlKey)selected.clear();selected.add(i)}
  current=i;let ticket=++serial;markSelection()
@@ -602,8 +610,47 @@ function layoutPhotos(){
  refreshFit()
 }
 function refreshFit(){pic.style.objectFit='contain';draw()}
+let recentSelection=new Set()
+function paintCheck(b){
+ const ids=b.photoIds
+ if(!ids)return
+ const count=ids.reduce((n,i)=>n+Number(selected.has(i)),0)
+ b.classList.toggle('picked',count===ids.length)
+ b.classList.toggle('partial',count>0&&count<ids.length)
+ b.classList.toggle('fresh',ids.some(i=>photos[i]?.fresh))
+ const check=b.querySelector('.photoCheck')
+ check.checked=count===ids.length;check.indeterminate=count>0&&count<ids.length
+}
+async function acknowledge(ids){
+ const rows=ids.filter(i=>photos[i]?.fresh&&isShown(i)).map(i=>[i,photos[i].fresh])
+ if(!rows.length)return
+ try{
+  if(!await api.mark_seen(rows))return
+  for(const [i,token] of rows)if(photos[i]?.fresh===token){delete photos[i].fresh;if(strip.children[i])paintCheck(strip.children[i])}
+  markSelection()
+ }catch{notice('Neu-Markierung konnte nicht gespeichert werden.')}
+}
+function checkable(b,ids){
+ b.photoIds=ids;b.classList.add('checkable')
+ const cb=make('input',b);cb.type='checkbox';cb.className='photoCheck'
+ cb.setAttribute('aria-label',ids.length===1?'Foto auswählen':ids.length+' Fotos auswählen')
+ cb.title=cb.getAttribute('aria-label')
+ cb.ondblclick=e=>e.stopPropagation()
+ cb.onclick=e=>{
+  e.stopPropagation()
+  const valid=ids.filter(isShown)
+  if(cb.checked){for(const i of valid)selected.add(i);acknowledge(valid)}
+  else for(const i of valid)selected.delete(i)
+  if(galleryOn)current=selected.has(current)?current:selected.values().next().value??-1
+  markSelection()
+ }
+ paintCheck(b)
+}
 function markSelection(){
- for(let b of grid.querySelectorAll("[data-i]"))b.classList.toggle('picked',selected.has(+b.dataset.i))
+ for(const b of grid.querySelectorAll('.checkable'))paintCheck(b)
+ for(const i of recentSelection)if(!selected.has(i)&&strip.children[i])paintCheck(strip.children[i])
+ for(const i of selected)if(strip.children[i])paintCheck(strip.children[i])
+ recentSelection=new Set(selected)
  el('total').textContent=order.length+' Fotos · '+selected.size+' gewählt'
 }
 // Nur sichtbare Startbilder laden. Gleichzeitige Karten desselben Fotos teilen eine Anfrage.
@@ -665,7 +712,7 @@ function startImage(img,i){
 }
 
 function tile(i){
- let b=make('button',grid);b.dataset.i=i
+ let b=make('button',grid);b.dataset.i=i;checkable(b,[i])
  let img=make('img',b);img.loading='lazy';img.draggable=false
  if(section==='Startseite')startImage(img,i)
  else img.src=photos[i].thumb||photos[i].src
@@ -675,6 +722,7 @@ function tile(i){
    let a=order.indexOf(current),z=order.indexOf(i)
    selected=new Set(order.slice(Math.min(a,z),Math.max(a,z)+1));select(i,{keep:true})
   }else select(i,e)
+  acknowledge([...selected])
  }
  b.ondblclick=()=>toggleGallery(false)
 }
@@ -699,7 +747,7 @@ function changeSize(value,save=true){
 function selectAll(){
  selected=new Set(galleryOn?order:photos.map((_,i)=>i).filter(isShown));if(current<0&&selected.size)current=selected.values().next().value
  Array.from(strip.children).forEach((b,i)=>b.classList.toggle('picked',selected.has(i)))
- markSelection();notice(selected.size+' ausgewählt')
+ acknowledge([...selected]);markSelection();notice(selected.size+' ausgewählt')
 }
 function askPassword(title,hint,done){
  dialog(title);make('p',panel,hint)
@@ -1126,8 +1174,8 @@ function front(){
   }
   const groups=new Map()
   function put(k,i,title,sub,group,cover){
-   if(!groups.has(k))groups.set(k,{i,title,sub,group,cover,count:0})
-   groups.get(k).count++
+   if(!groups.has(k))groups.set(k,{i,title,sub,group,cover,count:0,ids:[]})
+   groups.get(k).ids.push(i);groups.get(k).count++
   }
   if(id===1)for(const i of all.slice().sort((a,b)=>b-a).slice(0,12))put(i,i,photos[i].name,photos[i].day)
   else for(const i of all){
@@ -1148,6 +1196,7 @@ function front(){
   if(id===2||id===3)entries.sort((a,b)=>b[1].count-a[1].count)
   for(const [key,g] of entries.slice(0,12)){
    const b=make('button',row),img=make('img',b)
+   checkable(b,g.ids)
    if(id===2)b.dataset.person=key.slice(1)
    if(id===2&&g.cover)img.src=g.cover
    else startImage(img,g.i)
@@ -1159,11 +1208,11 @@ function front(){
    make('small',b,g.sub||g.count+(g.count===1?' Foto':' Fotos'))
    if(id===0)b.onclick=()=>moment(key,all)
    else if(g.group)b.onclick=()=>switchSection(g.group,key)
-   else {shown.add(g.i);b.dataset.i=g.i;b.onclick=()=>{select(g.i);toggleGallery(false)}}
+   else {shown.add(g.i);b.dataset.i=g.i;b.onclick=()=>{select(g.i);acknowledge([g.i]);toggleGallery(false)}}
   }
  }
  if(!shown.size&&!grid.children.length)make('div',grid,'Noch keine passenden Inhalte. Öffne Alle Fotos oder passe die Startseite an.').className='empty'
- order=all.filter(i=>shown.has(i))
+ order=[...new Set([...grid.querySelectorAll('.checkable')].flatMap(b=>b.photoIds))]
 }
 
 function appearance(){
@@ -1386,12 +1435,12 @@ function nasMode(){
  el('switchSetup').textContent=on?'Nur lokale Fotothek einrichten':'Zur NAS-Einrichtung'
  el('intro').querySelector('h1').textContent=on?'NAS-Fotothek':prefs.source?'Fotothek ergänzen':'Lokale Fotothek'
  el('intro').querySelector('p').textContent=on?'Bei jedem Start gleicht FotoSort den Scanordner mit dem NAS ab. Neue Fotos werden automatisch einsortiert. Die Galerie verwendet die Bilder auf dem NAS.':'Fotos direkt im gewählten Ordner ansehen und verwalten.'
- el('recognize').parentElement.hidden=on
+ el('locations').parentElement.hidden=!on
+ if(on&&(hidden.names.length||hidden.muted?.length))el('intro').querySelector('p').textContent+=' Zum Schutz ausgeblendeter Personen bleibt der Gesichtsabgleich aktiv.'
  el('source').placeholder=on?'Ordner für neue Bilder':'Fotoordner'
  el('dest').placeholder=on?String.raw`\\NAS\Fotos`:'Optionaler Kopierordner'
  el('sortLabel').textContent=on?'Ablage auf dem NAS':'Sortierung beim Kopieren'
- el('recognize').disabled=on
- if(on)el('recognize').checked=true
+
  el('safety').textContent=on?'Nach SHA-256-Abgleich löscht FotoSort die Dateien im Scanordner dauerhaft, auch bei identischen NAS-Kopien.':'Beim Scan bleiben deine Originale unverändert.'
  el('form').querySelector('[for=dest]').textContent=on?'NAS-Hauptordner':'Zielordner (optional)'
  el('form').querySelector('[for=source]').textContent=on?'Scanordner':'Fotoordner'
@@ -1455,7 +1504,7 @@ async function runNas(auto){
  return withProgress('NAS-Import',()=>nasWork(auto))
 }
 async function nasWork(auto){
- const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3)
+ const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3,el('recognize').checked,el('locations').checked)
  if(r.cancelled&&!auto)return
  Object.assign(prefs,await api.init())
  if(!auto&&!prefs.nasImport)return r.error||r.message
@@ -1474,6 +1523,8 @@ function home(value,keep=false){
  if(value){
   source=prefs.source||'';dest=el('path').value||prefs.dest||''
   el('recursive').checked=prefs.recursive!==false;el('recognize').checked=prefs.recognize!==false
+  el('locations').checked=prefs.nasImport?.locations!==false
+  if(prefs.nasImport)el('recognize').checked=prefs.nasImport.recognize!==false
   el('sortMode').selectedIndex=prefs.mode
   if(!localOnly&&prefs.source&&!prefs.dest&&prefs.source.startsWith('\\')){
    dest=prefs.source;source=''
@@ -1532,7 +1583,7 @@ async function beginScan(){
  }finally{
   busy=false;loading=false;el("form").inert=false;openButton();updateFolders()
   await refreshLibrary()
-  if(!setup)locatePlaces()
+  if(!setup&&prefs.nasImport?.locations!==false)locatePlaces()
   if(!setup){el('status').textContent=photos.length+' Fotos';renderGrid()}
  }
 }
@@ -1557,7 +1608,7 @@ async function start(){
   try{if(prefs.nasImport){el('open').textContent='Stopp';await runNas(true);openButton()}else await restoreRows()}finally{busy=false;loading=false;await refreshLibrary();el('status').textContent=photos.length+' Fotos'}
  }
  document.body.dataset.ready='yes'
- if(prefs.source)locatePlaces()
+ if(prefs.source&&prefs.nasImport?.locations!==false)locatePlaces()
 }
 function groupsFor(p){
  if(section==='Monatsalben')return [[month(p),month(p)]]
@@ -1568,7 +1619,7 @@ function groupsFor(p){
  return [[k,k]]
 }
 function albumTile(key,group){
- let b=make('button',grid);b.className='album'
+ let b=make('button',grid);b.className='album';checkable(b,group.ids)
  if(section==='Tage'&&photos[group.i].day)b.dataset.day=key
  if(section==='Orte')b.dataset.city=key
  if(section==='Ordner'){b.dataset.folder=key;b.dataset.anchor=group.i;b.title=key}
@@ -1611,16 +1662,19 @@ function renderGrid(){
  if(section!=='Fotos'&&section!=='Startseite'){
   if(album===null){
    for(let i of order)for(let [key,name,face] of groupsFor(photos[i])){
-    if(!buckets.has(key))buckets.set(key,{name,face,i,n:0})
+    if(!buckets.has(key))buckets.set(key,{name,face,i,n:0,ids:[]})
     const group=buckets.get(key),stamp=(photos[i].day||'').split('.').reverse().join('')
     if(stamp&&(!group.dateKey||(el('sort').value==='old'?stamp<group.dateKey:stamp>group.dateKey)))group.dateKey=stamp
-    group.n++
+    group.ids.push(i);group.n++
    }
    make('h3',grid,section)
    for(let [key,group] of [...buckets].sort(sortGroups))albumTile(key,group)
    if(!buckets.size)make('div',grid,loading?'Fotos werden eingelesen …':'Keine Treffer').className='empty'
-   order=[];selected.clear();current=-1
-   el('total').textContent=buckets.size+' Gruppen'
+   order=[...new Set([...buckets.values()].flatMap(g=>g.ids))]
+   const allowed=new Set(order)
+   selected=new Set([...selected].filter(i=>allowed.has(i)));current=selected.values().next().value??-1
+   markSelection()
+   el('total').textContent=buckets.size+' Gruppen · '+selected.size+' gewählt'
    gridDirty=false;layoutPhotos();return
   }
   order=order.filter(i=>groupsFor(photos[i]).some(g=>g[0]===album))
@@ -1673,7 +1727,13 @@ function studioCheck(){
  meter.showModal()
  const visible=meter.offsetWidth>0&&el('scanBar').offsetWidth>0&&el('scanStop').offsetWidth>0
  meter.close()
- if(!visible)return false
+ if(!visible||el('recognize').disabled||el('locations').disabled)return false
+ const testButton=document.createElement('button')
+ photos.push({fresh:'test'})
+ checkable(testButton,[0])
+ const ok=testButton.classList.contains('fresh')&&!!testButton.querySelector('.photoCheck')
+ photos.pop()
+ if(!ok)return false
  const portrait=fittedSize(1200,600,600,1800,1)
  const landscape=fittedSize(900,600,1800,600,1)
  const enlarged=fittedSize(900,600,1800,600,2)

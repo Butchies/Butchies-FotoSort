@@ -1,5 +1,10 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.12.2 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.12.3 · Zielversion 1.0.0
+ 
+## 0.12.3 · Neue Bilder und Importoptionen
+Unter Scan und Ordner Gesichter gruppieren und Orte zuordnen getrennt wählen. Die Einstellungen gelten für neue Aufnahmen. Ausgeblendete Profile erfordern weiterhin den Gesichtsabgleich. Bekannte GPS-Orte und der nächste verzeichnete Ort im Umkreis von fünf Kilometern dienen der Vorsortierung. Die Ortsnähe ist eine Schätzung. Ohne GPS werden lokale Vorschläge zur Bestätigung unter Einstellungen → Orte vorbereitet.
+
+Neu erscheint auf neuen Bildern und Gruppen bis zur ausdrücklichen Auswahl. Der Kreis links oben wählt einzelne Fotos oder alle sichtbaren Bilder einer Gruppe aus. Öffnen eines Ordners reicht nicht zum Entfernen der Kennzeichnung. Nur neue Importe ab dieser Version erhalten das Kennzeichen.
 
 ## 0.12.2 · Fortschritt
 Beim Scan und NAS-Startimport zeigt ein eigenes Fenster den aktuellen Schritt, Laufzeit und verfügbare Zähler. Prozentwerte gelten für den jeweiligen Schritt. Beim Suchen und Gruppieren ist die Dauer offen. Stoppen wartet auf laufende Dateizugriffe. Bereits übertragene Dateien bleiben erhalten. Die Zusammenfassung bleibt bis zum Schließen sichtbar.

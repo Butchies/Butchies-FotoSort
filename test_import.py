@@ -29,7 +29,7 @@ class ImportTests(unittest.TestCase):
         return path
 
     def start(self):
-        r=self.app.import_nas(str(self.src),str(self.nas))
+        r=self.app.import_nas(str(self.src),str(self.nas),locations=False)
         self.assertNotIn('error',r)
         return r['message']
 
@@ -127,3 +127,31 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(self.app.init()['source'],str(self.nas))
         self.assertEqual(self.app.init()['nasImport']['source'],str(self.src))
         self.assertIn('1 übertragen',self.app.import_nas()['message'])
+
+    def test_import_options_and_new_state(self):
+        self.photo(self.src/'a.jpg')
+        r=self.app.import_nas(str(self.src),str(self.nas),recognize=False,locations=False)
+        self.assertIn('1 übertragen',r['message'])
+        self.assertFalse(desktop.Faces.called)
+        self.photo(self.src/'b.jpg','blue')
+        app=desktop.Studio()
+        self.assertIn('1 übertragen',app.import_nas()['message'])
+        self.assertFalse(desktop.Faces.called)
+        def rows():
+            with app._db() as db:
+                return [json.loads(d) for d, in db.execute('SELECT data FROM photos ORDER BY id')]
+        before=rows()
+        self.assertTrue(all(p['fresh'] for p in before))
+        app.mark_seen([[0,before[0]['fresh']],[1,before[0]['fresh']]])
+        after=rows()
+        self.assertNotIn('fresh',after[0])
+        self.assertIn('fresh',after[1])
+
+    def test_location_on_import(self):
+        self.photo(self.src/'a.jpg')
+        with self.app._db() as db:
+            db.execute("INSERT INTO places VALUES ('50.93,11.58','Jena')")
+        with patch.object(desktop,'metadata',return_value=('01.01.2027','gps')),patch.object(desktop.places,'coordinates',return_value=(50.93,11.58)):
+            r=self.app.import_nas(str(self.src),str(self.nas),locations=True)
+        self.assertIn('1 übertragen',r['message'])
+        self.assertTrue((self.nas/'Jena'/'01.01.2027'/'a.jpg').exists())

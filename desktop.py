@@ -189,6 +189,20 @@ class Studio:
     def _report(self,phase,done=0,total=None,file='',detail='',canStop=True):
         self._meter=dict(phase=phase,done=done,total=total,file=file,detail=detail,canStop=canStop)
 
+    def mark_seen(self,entries):
+        # A stale UI index must never acknowledge another photo after an archive operation.
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            for i,token in entries:
+                row=db.execute('SELECT data FROM photos WHERE id=?',(i,)).fetchone()
+                if not row:
+                    continue
+                item=json.loads(row[0])
+                if token and item.get('fresh')==token:
+                    item.pop('fresh')
+                    db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),i))
+        return True
+
     def scan_progress(self):
         return self._meter
 
@@ -631,79 +645,83 @@ class Studio:
             return dict(error='Bitte laufenden Vorgang abwarten.')
         try:
             self._stop.clear()
-            with self._db() as db:
-                names=self._state(db,'names',{})
-                private=set(self._hidden(db)['names']+self._state(db,'muted',[]))
-                rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
-            rows=[r for r in rows if not r[2].get('deleted')]
-            todo=[r for r in rows if not (r[2].get('gps') or r[2].get('city') or r[2].get('suggest'))]
-            error=''
-            if todo:
-                def status(text):
-                    window.evaluate_js("el('status').textContent="+json.dumps(text))
-                def load(path,item):
-                    image=preview(path)
-                    return image,offline.features(image,[f[1:5] for f in item['faces']],item['w'])
-                buildings=offline.Buildings()
-                times={}
-                per_city={}
-                status('Lerne bekannte Orte …')
-                for idx,path,item in rows:
-                    if self._stop.is_set():
-                        break
-                    if not item.get('city'):
-                        continue
-                    point=places.coordinates(item.get('gps'))
-                    value=(item['city'],list(point) if point else item.get('geo'),item['name'])
-                    when=offline.taken(path)
-                    if when:
-                        times.setdefault(when.date(),[]).append((when,value))
-                    # höchstens 40 Vergleichsbilder je Ort
-                    if per_city.get(item['city'],0)<40:
-                        try:
-                            buildings.add(value,load(path,item)[1])
-                            per_city[item['city']]=per_city.get(item['city'],0)+1
-                        except Exception:
-                            pass
-                try:
-                    signs=offline.Signs()
-                except Exception as exc:
-                    signs=None
-                    error=f'Schilder lesen nicht möglich: {exc}'
-                for number,(idx,path,item) in enumerate(todo):
-                    if self._stop.is_set():
-                        break
-                    status(f'Orte {number+1} / {len(todo)}')
-                    try:
-                        if metadata(path)[1]:     # hat inzwischen GPS
-                            continue
-                        image,found=load(path,item)
-                        when=offline.taken(path)
-                        hint=offline.nearby(when,times.get(when.date(),[])) if when else None
-                        hit=buildings.find(found)
-                        folder=signs.match(path.parent.name) if signs else None
-                        sign=None
-                        if signs:
-                            try:
-                                sign=signs.find(image)
-                            except Exception as exc:
-                                error=f'Schilder teilweise nicht lesbar: {exc}'
-                        suggest=offline.proposal(hit,sign,folder,hint)
-                    except Exception:
-                        continue
-                    if suggest:
-                        item['suggest']=suggest
-                        with self._db() as db:
-                            db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
-            with self._db() as db:
-                open_items=[(i,json.loads(d)) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')]
-            suggestions=[dict(index=i,name=d['name'],thumb=d['thumb'],city=d['suggest']['city'],why=d['suggest']['why'])
-                         for i,d in open_items
-                         if d.get('suggest') and not d.get('city') and not d.get('deleted')
-                         and not any(names.get(str(f[0]),'').strip().lower() in private for f in d['faces'])]
-            return dict(suggestions=suggestions,error=error)
+            return self._place_suggestions()
         finally:
             self._busy.release()
+
+    def _place_suggestions(self,start=0,root=None):
+        with self._db() as db:
+            names=self._state(db,'names',{})
+            private=set(self._hidden(db)['names']+self._state(db,'muted',[]))
+            rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
+        rows=[r for r in rows if not r[2].get('deleted') and (root is None or r[1].is_relative_to(root))]
+        todo=[r for r in rows if r[0]>=start and not (r[2].get('gps') or r[2].get('city') or r[2].get('suggest'))]
+        error=''
+        if todo:
+            def status(text):
+                self._report(text)
+                window.evaluate_js("el('status').textContent="+json.dumps(text))
+            def load(path,item):
+                image=preview(path)
+                return image,offline.features(image,[f[1:5] for f in item['faces']],item['w'])
+            buildings=offline.Buildings()
+            times={}
+            per_city={}
+            status('Lerne bekannte Orte …')
+            for idx,path,item in rows:
+                if self._stop.is_set():
+                    break
+                if not item.get('city'):
+                    continue
+                point=places.coordinates(item.get('gps'))
+                value=(item['city'],list(point) if point else item.get('geo'),item['name'])
+                when=offline.taken(path)
+                if when:
+                    times.setdefault(when.date(),[]).append((when,value))
+                # höchstens 40 Vergleichsbilder je Ort
+                if per_city.get(item['city'],0)<40:
+                    try:
+                        buildings.add(value,load(path,item)[1])
+                        per_city[item['city']]=per_city.get(item['city'],0)+1
+                    except Exception:
+                        pass
+            try:
+                signs=offline.Signs()
+            except Exception as exc:
+                signs=None
+                error=f'Schilder lesen nicht möglich: {exc}'
+            for number,(idx,path,item) in enumerate(todo):
+                if self._stop.is_set():
+                    break
+                self._report('Ortsvorschläge prüfen',number,len(todo))
+                try:
+                    if metadata(path)[1]:     # hat inzwischen GPS
+                        continue
+                    image,found=load(path,item)
+                    when=offline.taken(path)
+                    hint=offline.nearby(when,times.get(when.date(),[])) if when else None
+                    hit=buildings.find(found)
+                    folder=signs.match(item.get('importFolder') or path.parent.name) if signs else None
+                    sign=None
+                    if signs:
+                        try:
+                            sign=signs.find(image)
+                        except Exception as exc:
+                            error=f'Schilder teilweise nicht lesbar: {exc}'
+                    suggest=offline.proposal(hit,sign,folder,hint)
+                except Exception:
+                    continue
+                if suggest:
+                    item['suggest']=suggest
+                    with self._db() as db:
+                        db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
+        with self._db() as db:
+            open_items=[(i,json.loads(d)) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')]
+        suggestions=[dict(index=i,name=d['name'],thumb=d['thumb'],city=d['suggest']['city'],why=d['suggest']['why'])
+                     for i,d in open_items
+                     if i>=start and d.get('suggest') and not d.get('city') and not d.get('deleted')
+                     and not any(names.get(str(f[0]),'').strip().lower() in private for f in d['faces'])]
+        return dict(suggestions=suggestions,error=error)
 
     def apply_places(self,accepted,rejected):
         """Bestätigte Vorschläge übernehmen, abgelehnte verwerfen."""
@@ -1291,7 +1309,7 @@ class Studio:
             with self._db() as db:
                 self._set_state(db,'nasImport',None)
 
-    def import_nas(self,source=None,dest=None,recursive=True,folder_mode=False):
+    def import_nas(self,source=None,dest=None,recursive=True,folder_mode=False,recognize=True,locations=True):
         if not self._locating.acquire(False):
             return dict(error='Bitte den Ortsabgleich abwarten.')
         if not self._busy.acquire(False):
@@ -1306,6 +1324,8 @@ class Studio:
                     if not saved:
                         return dict(cancelled=True)
                     source,dest,recursive,folder_mode=[saved[k] for k in ('source','dest','recursive','folder')]
+                    recognize=saved.get('recognize',True)
+                    locations=saved.get('locations',True)
                 self._report('Eingangsordner prüfen',detail=source)
                 root=checked_folder(source,'Eingang').resolve(strict=True)
                 self._report('NAS-Verbindung prüfen',detail=dest)
@@ -1331,6 +1351,7 @@ class Studio:
                             f.write(os.urandom(24).hex())
                 if self._stop.is_set():
                     return dict(message='Gestoppt')
+                config.update(recognize=bool(recognize),locations=bool(locations))
                 config['token']=marker.read_text('ascii')
                 if len(config['token'])!=48 or linked(marker):
                     raise ValueError('NAS-Kennung ungültig.')
@@ -1341,6 +1362,25 @@ class Studio:
                 lookup={Path(p):i for i,p in db.execute('SELECT id,path FROM photos')}
                 known=dict(db.execute('SELECT key,name FROM places'))
                 details={}
+                source_folders={}
+                cities_cache=None
+                def city_for(point):
+                    nonlocal cities_cache
+                    if not locations or not point:
+                        return ''
+                    key=f'{point[0]:.2f},{point[1]:.2f}'
+                    if known.get(key):
+                        return known[key]
+                    if cities_cache is None:
+                        import geonamescache
+                        cities=list(geonamescache.GeonamesCache(min_city_population=1000).get_cities().values())
+                        cities_cache=(np.array([(c['latitude'],c['longitude']) for c in cities]),cities)
+                    coords,cities=cities_cache
+                    distances=(coords[:,0]-point[0])**2+((coords[:,1]-point[1])*np.cos(np.radians(point[0])))**2
+                    idx=int(distances.argmin())
+                    if distances[idx] <= (5/111)**2:
+                        known[key]=re.sub(r'[<>:"/\\|?*\x00-\x1f]','-',cities[idx]['name'])
+                    return known.get(key,'')
                 def describe(path):
                     details[path]=read_metadata(path)
                     return details[path]
@@ -1348,7 +1388,7 @@ class Studio:
                     preview(path)
                     day,gps=metadata(path)
                     point=places.coordinates(gps)
-                    city=known.get(f'{point[0]:.2f},{point[1]:.2f}','') if point else ''
+                    city=city_for(point)
                     if path in lookup:
                         item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(lookup[path],)).fetchone()[0])
                         return item.get('city') or city,item.get('day') or day
@@ -1357,6 +1397,7 @@ class Studio:
                     if marker.read_text('ascii')!=config['token']:
                         raise ValueError('NAS-Kennung geändert')
                     if out not in lookup:
+                        source_folders[out]=path.parent.name
                         city,day=details[path]
                         db.execute('INSERT OR REPLACE INTO intake VALUES (?,?,?)',(str(out),city,day))
                         db.commit()
@@ -1365,7 +1406,7 @@ class Studio:
                         item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(idx,)).fetchone()[0])
                         if item.get('deleted') or not item.get('analyzed'):
                             return
-                        item.update(sourceRoot=str(nas),folder=str(out.parent.relative_to(nas)),name=out.name)
+                        item.update(fresh=os.urandom(12).hex(),sourceRoot=str(nas),folder=str(out.parent.relative_to(nas)),name=out.name)
                         db.execute('UPDATE photos SET path=?,data=? WHERE id=?',(str(out),json.dumps(item),idx))
                         db.commit()
                         lookup[out]=idx
@@ -1375,7 +1416,16 @@ class Studio:
                 self._files=[(Path(p),{f[0] for f in json.loads(d)['faces']}) for p,d in db.execute('SELECT path,data FROM photos ORDER BY id')]
             if not self._stop.is_set():
                 self._report('NAS-Fotothek aktualisieren')
-                result+=' · '+self._scan(str(nas),'',True,True,True)
+                start=len(self._files)
+                result+=' · '+self._scan(str(nas),'',True,recognize,True,city_for,source_folders)
+                cities_cache=None
+                if locations and len(self._files)>start and not self._stop.is_set():
+                    self._report('Orte ermitteln')
+                    proposals=self._place_suggestions(start,nas)
+                    if proposals['suggestions']:
+                        result+=' · '+str(len(proposals['suggestions']))+' Ortsvorschläge unter Einstellungen → Orte'
+                    if proposals.get('error'):
+                        result+=' · '+proposals['error']
             else:
                 result='Gestoppt · '+result
             return dict(message=result)
@@ -1395,7 +1445,7 @@ class Studio:
         finally:
             self._busy.release()
 
-    def _scan(self,source,dest,recursive,recognize,silent=False):
+    def _scan(self,source,dest,recursive,recognize,silent=False,city_for=None,source_folders=None):
         emit=(lambda code:None) if silent else window.evaluate_js
         try:
             root=checked_folder(source,'Fotoordner')
@@ -1452,12 +1502,16 @@ class Studio:
                 try:
                     im=preview(p)
                     day,gps=metadata(p)
-                    row=dict(sourceRoot=str(root),name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
+                    row=dict(fresh=os.urandom(12).hex(),sourceRoot=str(root),name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
                              day=day,gps=gps,city='',faces=[])
                     if silent:
                         hint=db.execute('SELECT city,day FROM intake WHERE path=?',(str(p),)).fetchone()
                         if hint:
                             row.update(city=hint[0],day=hint[1])
+                    if source_folders and p in source_folders:
+                        row['importFolder']=source_folders[p]
+                    if city_for and gps and not row['city']:
+                        row['city']=city_for(places.coordinates(gps))
                     thumb=im.copy()
                     thumb.thumbnail((360,265))
                     row['thumb']=jpg(thumb)
