@@ -3,7 +3,8 @@ from pathlib import Path
 from unittest.mock import patch, Mock
 import numpy as np
 import desktop
-from fotosort import Faces, duplicate_groups, looks_like_statue
+from cluster import group_faces
+from fotosort import looks_like_statue
 
 
 def unit(*v):
@@ -13,23 +14,29 @@ def unit(*v):
 
 
 class TestPeople(unittest.TestCase):
-    def test_match(self):
-        ai = Faces()
-        box = (0, 0, 100, 100)
-        self.assertEqual(ai.match(unit(1), .95, box, set()), 0)
-        self.assertEqual(ai.match(unit(1, 1.5), .95, box, set()), 0)        # 0.55: gleiche Person
-        self.assertEqual(ai.match(unit(0, 1), .95, box, set()), 0)          # über die gelernte Ansicht
-        self.assertEqual(ai.match(unit(0, 0, 1), .95, box, set()), 1)
-        self.assertIsNone(ai.match(unit(0, 0, 0, 1), .95, (0, 0, 20, 20), set()))
-        ai.ignored = [unit(0, 0, 0, 0, 1)]
-        self.assertIsNone(ai.match(unit(0, 0, 0, 0, 1), .95, box, set()))
+    def test_cluster(self):
+        rng = np.random.default_rng(1)
+        def person(center, photo, good=True, label=''):
+            v = center+rng.normal(0, .05, 128).astype('<f4')
+            return dict(photo=photo, vector=v/np.linalg.norm(v), good=good, usable=True, label=label)
+        centers = [unit(*([0]*i), 1) for i in range(25)]
+        faces = [person(c, f'{k}-{n}') for k, c in enumerate(centers[:20]) for n in range(8)]
+        faces += [person(c, f'junk-{k}') for k, c in enumerate(centers[20:])]        # Einzeltreffer
+        faces += [person(centers[0], 'seitlich', good=False)]
+        groups = group_faces(faces, min_photos=4)
+        self.assertEqual(len(groups), 20)
+        self.assertEqual(sorted(map(len, groups))[-1], 9)
+        self.assertEqual(len(group_faces(faces, ignored=[centers[1]], min_photos=4)), 19)
 
-    def test_merge_rules(self):
-        samples = {0: [unit(1)], 1: [unit(1, .1)], 2: [unit(1, .5)], 3: [unit(0, 1)]}
-        self.assertEqual(duplicate_groups(samples, {}, {(0, 2)})[1], 0)
-        self.assertNotEqual(duplicate_groups(samples, {}, {(0, 2)}).get(2), 0)
-        self.assertEqual(duplicate_groups(samples, {0: 'Anna', 1: 'Ben'}, set()).get(1), None)
-        self.assertEqual(duplicate_groups(samples, {0: 'Anna', 3: 'anna'}, set())[3], 0)
+    def test_names_and_same_photo(self):
+        def face(v, photo, label=''):
+            return dict(photo=photo, vector=v, good=True, usable=True, label=label)
+        twins = [face(unit(1), 1), face(unit(1, .1), 1)]
+        self.assertEqual(len(group_faces(twins, min_photos=1)), 2)
+        named = [face(unit(1), 1, 'anna'), face(unit(1, .1), 2, 'ben')]
+        self.assertEqual(len(group_faces(named, min_photos=1)), 2)
+        apart = [face(unit(1), 1, 'anna'), face(unit(0, 1), 2, 'anna')]
+        self.assertEqual(len(group_faces(apart, min_photos=4)), 1)
 
     def test_statue(self):
         colorful = np.zeros((200, 200, 3), np.uint8)
@@ -37,23 +44,6 @@ class TestPeople(unittest.TestCase):
         colorful[50:150, 50:150] = (160, 160, 160)
         self.assertTrue(looks_like_statue(colorful, (50, 50, 100, 100)))
         self.assertFalse(looks_like_statue(np.full((200, 200, 3), 160, np.uint8), (50, 50, 100, 100)))
-
-    def test_library(self):
-        with tempfile.TemporaryDirectory() as d:
-            with patch.object(desktop, 'CONFIG', Path(d)/'preferences.json'), patch.object(desktop, 'window', Mock(), create=True):
-                app = desktop.Studio()
-                with app._db() as db:
-                    for i in range(3):
-                        db.execute('INSERT INTO photos VALUES (?,?,?)', (i, str(i), json.dumps(dict(faces=[[i, 0, 0, 9, 9]]))))
-                        db.execute('INSERT INTO face_refs VALUES (?,?)', (i, unit(1, i*.1).tobytes()))
-                app._files = [(Path(str(i)), {i}) for i in range(3)]
-                self.assertEqual(app.merge_similar()['map'], {'1': 0, '2': 0})
-                self.assertEqual(app._files[2][1], {0})
-                self.assertEqual(app.annotate({'0': 'Anna'}, [])['names'], {'0': 'Anna'})
-                self.assertEqual(app.ignore(0)['names'], {})
-                self.assertEqual(app._files[0][1], set())
-                with app._db() as db:
-                    self.assertEqual(db.execute('SELECT COUNT(*) FROM face_ignored').fetchone()[0], 3)
 
 
 class TestManage(unittest.TestCase):

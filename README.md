@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.7.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.8.0 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -76,3 +76,6 @@ Rechtsklick: „Daten neu abgleichen“ liest Datum und GPS neu und sucht neue F
 
 ## Ort per KI (offline)
 Für Fotos ohne GPS: Gebäude (Vergleich mit eigenen Fotos, deren Ort bekannt ist), Ortsschilder (RapidOCR und GeoNames, CC BY 4.0) und Aufnahmezeit (3 Stunden). Vorschläge gelten erst nach Bestätigung. Unbekannte Sehenswürdigkeiten ohne eigenes Vergleichsfoto werden nicht erkannt.
+
+## 0.8.0 • Erst scannen, dann sortieren
+Zuerst werden alle Gesichter aller Fotos gespeichert, danach gemeinsam zu Personen sortiert (`cluster.py`). Nur klare, direkt sichtbare Gesichter bilden Personen, und nur wenn sie auf mindestens 4 Fotos vorkommen (einstellbar unter Einstellungen → Personen, Neusortieren ohne neuen Scan). Als Titelbild wird das beste „Passbild“ genommen; per Rechtsklick auf die Person → „Titelbild wählen“ selbst bestimmbar. Bestehende Bibliotheken einmal „Nur Personen neu scannen“ oder „Alles neu einscannen“.
