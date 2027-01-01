@@ -3,7 +3,7 @@ from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
 import rawpy
 import pillow_heif
-import updates, frame, places, time
+import updates, frame, places, time, exifgps, struct
 from shares import server_only, list_shares
 pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
@@ -207,6 +207,83 @@ class Studio:
             if not old or quality>old[0]:
                 db.execute('INSERT OR REPLACE INTO face_covers VALUES (?,?,?)',(gid,quality,face_cover(im,box)))
         return [[gid,*box,quality] for gid,box,quality in detected]
+
+    def resync(self):
+        """Aufnahmedatum und GPS aller Fotos neu aus den Dateien lesen. Handeinträge bleiben."""
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            self._stop.clear()
+            changed={}
+            missing=0
+            with self._db() as db:
+                rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos')]
+                db.execute('DELETE FROM places')
+            for number,(idx,path,item) in enumerate(rows):
+                if self._stop.is_set():
+                    break
+                if item.get('deleted'):
+                    continue
+                if not path.is_file():
+                    missing+=1
+                    continue
+                day,gps=metadata(path)
+                new=dict(day=item.get('day') or day,gps=gps or item.get('gps',''))
+                if new!=dict(day=item.get('day'),gps=item.get('gps')):
+                    item.update(new)
+                    with self._db() as db:
+                        db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
+                    changed[idx]=new
+                if number%50==0:
+                    window.evaluate_js(f"el('status').textContent='Abgleich {number+1} / {len(rows)}'")
+            return dict(photos=changed,missing=missing)
+        finally:
+            self._busy.release()
+
+    def add_gps(self,indices):
+        """Für Fotos mit Ort, aber ohne GPS die Ortsmitte in die JPG schreiben."""
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            with self._db() as db:
+                todo=[]
+                for index in indices:
+                    item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()[0])
+                    path=self._files[index][0]
+                    if (item.get('city') and not item.get('gps') and not item.get('deleted')
+                            and path.suffix.lower() in ('.jpg','.jpeg')):
+                        todo.append((index,path,item))
+            if not todo:
+                return dict(error='Nichts einzutragen: Es braucht JPG-Fotos mit Ort und ohne GPS.')
+            names=sorted({item['city'] for _,_,item in todo})
+            points={}
+            try:
+                for name in names:
+                    time.sleep(1.1)
+                    points[name]=places.find(name)
+            except (OSError,ValueError) as exc:
+                return dict(error=f'Orte konnten nicht abgefragt werden: {exc}')
+            lines='\n'.join(f'{n}: '+(f'{p[0]:.4f}, {p[1]:.4f}' if p else 'nicht gefunden') for n,p in points.items())
+            if not window.create_confirmation_dialog(NAME,f'GPS der Ortsmitte in {len(todo)} Datei(en) schreiben?\n{lines}\nAufnahmedatum und Bild bleiben unverändert.'):
+                return dict(written={})
+            written={}
+            failed=''
+            for index,path,item in todo:
+                point=points[item['city']]
+                if not point:
+                    continue
+                try:
+                    exifgps.write_gps(path,*point)
+                except (OSError,ValueError,KeyError,struct.error) as exc:
+                    failed=f'{path.name}: {exc}'
+                    continue
+                item['gps']=metadata(path)[1]
+                with self._db() as db:
+                    db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),index))
+                written[index]=item['gps']
+            return dict(written=written,error=failed)
+        finally:
+            self._busy.release()
 
     def locate(self):
         """Für Fotos ohne Ort den Namen aus den GPS-Daten holen. Handeinträge bleiben."""

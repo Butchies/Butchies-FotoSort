@@ -130,6 +130,25 @@ async function locatePlaces(){
  gridDirty=true;if(galleryOn&&!busy){const top=grid.scrollTop;renderGrid();grid.scrollTop=top}
  notice(message)
 }
+async function addGps(){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ const result=await api.add_gps([...selected].filter(isShown))
+ for(const [i,gps] of Object.entries(result.written||{}))photos[i].gps=gps
+ notice(result.error||(Object.keys(result.written||{}).length?'GPS in '+Object.keys(result.written).length+' Datei(en) eingetragen':''))
+}
+async function resyncData(){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ busy=true;el('open').textContent='Stopp'
+ let message=''
+ try{
+  const result=await api.resync()
+  if(result.error)return notice(result.error)
+  for(const [i,data] of Object.entries(result.photos))if(photos[i])Object.assign(photos[i],data)
+  message=Object.keys(result.photos).length+' aktualisiert · '+result.missing+' nicht erreichbar'
+  if(prefs.source){const scanned=await api.scan(prefs.source,el('path').value||'',prefs.recursive!==false,prefs.recognize!==false);message+=' · '+scanned}
+ }finally{busy=false;loading=false;openButton();el('status').textContent=photos.length+' Fotos'}
+ await refreshLibrary();notice(message);await locatePlaces()
+}
 async function refreshLibrary(){
  covers=await api.covers();hidden=await api.hidden()
  Array.from(strip.children).forEach((b,i)=>b.hidden=!isShown(i))
@@ -427,6 +446,7 @@ function showMenu(e){
    item('Dateipfad kopieren','',async()=>{let file=await api.file_info(current,false);let input=make('textarea',document.body);input.value=file.path;input.select();let ok=document.execCommand('copy');input.remove();notice(ok?'Pfad kopiert':'Kopieren fehlgeschlagen')})
    item('Auswahl kopieren …','',copyFiles)
    item('Löschen (Papierkorb)','',deletePhotos)
+   item('Ort als GPS in Datei eintragen','',addGps)
   }
   make('hr',menu)
   item('Alle auswählen','Strg+A',selectAll)
@@ -436,6 +456,7 @@ function showMenu(e){
   make('hr',menu)
  }
  if(hidden.set)item(hidden.unlocked?'Ausgeblendete verbergen':'Ausgeblendete anzeigen','',toggleHidden)
+ item('Daten neu abgleichen','',resyncData)
  item('Ordner öffnen …','Strg+O',()=>scan(false))
  item('Einstellungen','',()=>settings(5))
  menu.hidden=false

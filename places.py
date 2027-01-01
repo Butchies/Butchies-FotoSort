@@ -41,3 +41,13 @@ def lookup(lat, lon, opener=urllib.request.urlopen):
     request = urllib.request.Request(URL+query, headers={'User-Agent': AGENT, 'Accept-Language': 'de'})
     with opener(request, timeout=15) as answer:
         return place_name(json.load(answer))
+
+
+def find(name, opener=urllib.request.urlopen):
+    """Ortsname → (Breite, Länge) der Ortsmitte oder None."""
+    query = urllib.parse.urlencode(dict(format='jsonv2', q=name, limit=1))
+    request = urllib.request.Request(URL.replace('reverse', 'search')+query,
+                                     headers={'User-Agent': AGENT, 'Accept-Language': 'de'})
+    with opener(request, timeout=15) as answer:
+        found = json.load(answer)
+    return (float(found[0]['lat']), float(found[0]['lon'])) if found else None
