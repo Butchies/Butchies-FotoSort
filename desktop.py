@@ -1,6 +1,8 @@
 from contextlib import contextmanager, closing
 from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
+import nasimport
+from nasimport import linked
 import rawpy
 import pillow_heif
 import updates, frame, places, time, exifgps, struct, offline
@@ -86,15 +88,16 @@ def map_point(text):
 
 
 def archived_path(path):
-    return any(s.casefold()=='alte erinnerungen' for s in path.parts)
+    return nasimport.excluded(path)
 
 
 def walk_files(root,recursive,failed):
     """Ein gesperrter Ordner auf dem NAS darf nicht den ganzen Scan abbrechen."""
     for folder,dirs,names in os.walk(root,onerror=failed.append):
-        dirs[:]=[d for d in dirs if d!=TRASH and d.casefold()!='alte erinnerungen']
+        dirs[:]=[d for d in dirs if not archived_path(Path(folder)/d) and not linked(Path(folder)/d)]
         for name in names:
-            yield Path(folder)/name
+            if not linked(Path(folder)/name):
+                yield Path(folder)/name
         if not recursive:
             break
 
@@ -150,6 +153,7 @@ class Studio:
             db.execute('CREATE TABLE IF NOT EXISTS face_ignored(vector BLOB NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS places(key TEXT PRIMARY KEY,name TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS face_covers(grp INTEGER PRIMARY KEY,quality REAL,image TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS muted_faces(label TEXT,vector BLOB,PRIMARY KEY(label,vector))')
             yield db
 
     def init(self):
@@ -157,7 +161,7 @@ class Studio:
             state=dict(db.execute('SELECT key,value FROM state'))
         self._root=Path(state['source']) if state.get('source') else None
         self._dest=Path(state['dest']) if state.get('dest') else None
-        return dict(version=updates.VERSION,dayTitles=json.loads(state.get('dayTitles','{}')),source=state.get('source',''),dest=state.get('dest',''),
+        return dict(version=updates.VERSION,nasImport=json.loads(state.get("nasImport","null")),dayTitles=json.loads(state.get('dayTitles','{}')),source=state.get('source',''),dest=state.get('dest',''),
                     recursive=state.get('recursive','1')=='1',recognize=state.get('recognize','1')=='1',
                     names=json.loads(state.get('names','{}')),**self._prefs)
 
@@ -185,9 +189,12 @@ class Studio:
         try:
             self._files=[]
             with self._db() as db:
+                cfg=self._state(db,'nasImport',None)
                 for path,data in db.execute('SELECT path,data FROM photos ORDER BY id'):
                     item=json.loads(data)
                     self._files.append((Path(path),{f[0] for f in item['faces']}))
+                    if cfg and (not Path(path).is_relative_to(Path(cfg['dest'])) or archived_path(Path(path))):
+                        item=dict(deleted=True,faces=[],thumb='',name='',folder='',city='',day='')
                     window.evaluate_js('addPhoto('+json.dumps(item)+')')
         finally:
             self._busy.release()
@@ -221,6 +228,48 @@ class Studio:
                 if number%50==0:
                     window.evaluate_js(f"el('status').textContent='Abgleich {number+1} / {len(rows)}'")
             return dict(photos=changed,missing=missing,stopped=self._stop.is_set())
+        finally:
+            self._busy.release()
+
+    def open_google(self,takeout=False):
+        import webbrowser
+        return webbrowser.open('https://takeout.google.com/' if takeout else 'https://photos.google.com/')
+
+    def compare_google(self,folder):
+        if not self._busy.acquire(False):
+            return dict(error='Bitte den Scan abwarten.')
+        try:
+            self._stop.clear()
+            root=checked_folder(folder,'Entpackter Google-Export')
+            if not self._root or archived_path(root):
+                return dict(error='Bitte zuerst eine Fotothek öffnen und einen separaten Export wählen.')
+            nasimport.check_roots(root,self._root)
+            errors=[]
+            def entries(parent):
+                for p in walk_files(parent,True,errors):
+                    if self._stop.is_set():
+                        raise InterruptedError()
+                    if p.suffix.lower() in FORMATS:
+                        try:
+                            with p.open('rb') as f:
+                                yield p,nasimport.digest(f,self._stop)
+                        except InterruptedError:
+                            raise
+                        except OSError as exc:
+                            errors.append(exc)
+            library={sha for p,sha in entries(self._root)}
+            same=missing=0
+            samples=[]
+            for path,sha in entries(root):
+                if sha in library:
+                    same+=1
+                else:
+                    missing+=1
+                    if len(samples)<50:
+                        samples.append(str(path.relative_to(root)))
+            return dict(same=same,missing=missing,errors=len(errors),samples=samples)
+        except (OSError,ValueError) as e:
+            return dict(error=str(e) or 'Abgebrochen')
         finally:
             self._busy.release()
 
@@ -404,7 +453,7 @@ class Studio:
             self._stop.clear()
             with self._db() as db:
                 names=self._state(db,'names',{})
-                private=set(self._hidden(db)['names'])
+                private=set(self._hidden(db)['names']+self._state(db,'muted',[]))
                 rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
             rows=[r for r in rows if not r[2].get('deleted')]
             todo=[r for r in rows if not (r[2].get('gps') or r[2].get('city') or r[2].get('suggest'))]
@@ -593,6 +642,15 @@ class Studio:
             faces.append(dict(photo=photo,box=box,vector=np.frombuffer(vector,dtype='<f4'),quality=quality,
                               good=bool(good),usable=bool(usable),crop=crop,label=label))
         ignored=[np.frombuffer(b,dtype='<f4') for (b,) in db.execute('SELECT vector FROM face_ignored')]
+        # Keep a local recognition anchor even if the last original was archived.
+        present={f['label'] for f in faces}
+        for label,vector in db.execute('SELECT label,vector FROM muted_faces'):
+            if label in present:
+                continue
+            if label not in {v.strip().lower() for v in names.values()}:
+                names[max([*names,*(f[0] for item in rows.values() for f in item['faces'])],default=-1)+1]=label
+            faces.append(dict(photo=-len(faces)-1,label=label,vector=np.frombuffer(vector,dtype='<f4'),
+                              good=True,usable=True,crop='',quality=0))
         persons=group_faces(faces,ignored,self._state(db,'min_photos',4))
         named={}
         for gid in sorted(names):
@@ -619,6 +677,8 @@ class Studio:
                 used.add(gid)
             for i in person:
                 face=faces[i]
+                if face['photo']<0:
+                    continue
                 assigned[face['photo']].append([gid,*face['box'],face['quality']])
             best=max((faces[i] for i in person if faces[i]['crop']),default=None,
                      key=lambda face:(face['good'],face['quality']))
@@ -733,7 +793,8 @@ class Studio:
     def hidden(self):
         with self._db() as db:
             data=self._hidden(db)
-        return dict(names=data['names'],set=bool(data['hash']),unlocked=self._unlocked)
+            muted=self._state(db,'muted',[])
+        return dict(muted=muted,names=data['names'],set=bool(data['hash']),unlocked=self._unlocked)
 
     def unlock(self,password):
         with self._db() as db:
@@ -870,7 +931,7 @@ class Studio:
             changed=[]
             with self._db() as db:
                 names=self._state(db,'names',{})
-                private=self._hidden(db)['names'] if not self._unlocked else []
+                private=self._state(db,'muted',[])+(self._hidden(db)['names'] if not self._unlocked else [])
                 for i in dict.fromkeys(indices):
                     row=db.execute('SELECT data FROM photos WHERE id=?',(i,)).fetchone()
                     if not row:
@@ -903,7 +964,7 @@ class Studio:
                 item=json.loads(row[1])
                 names=self._state(db,'names',{})
                 faces=item['faces']
-                private=self._hidden(db)['names'] if not self._unlocked else []
+                private=self._state(db,'muted',[])+(self._hidden(db)['names'] if not self._unlocked else [])
                 if item.get('deleted') or any(names.get(str(f[0]),'').strip().lower() in private for f in faces):
                     return dict(error='Bild nicht verfügbar.')
                 if remove is not None:
@@ -1020,81 +1081,211 @@ class Studio:
         self._dest=path
         return dict(path=str(path))
 
+    def mute_person(self,gid,enabled=True):
+        if self._busy.locked():
+            return dict(error='Bitte den Scan abwarten.')
+        with self._db() as db:
+            names=self._state(db,'names',{})
+            key=str(gid)
+            if not names.get(key,'').strip():
+                names[key]='Person '+str(int(gid)+1)+' · '+os.urandom(3).hex()
+                self._set_state(db,'names',names)
+            muted=set(self._state(db,'muted',[]))
+            (muted.add if enabled else muted.discard)(names[key].strip().lower())
+            label=names[key].strip().lower()
+            db.execute('DELETE FROM muted_faces WHERE label=?',(label,))
+            if enabled:
+                for photo,box,vector in db.execute('SELECT photo,box,vector FROM faces ORDER BY quality DESC'):
+                    if photo>=len(self._files) or int(gid) not in self._files[photo][1]:
+                        continue
+                    data=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(photo,)).fetchone()[0])
+                    if any(f[0]==int(gid) and overlap(json.loads(box),f[1:5])>0.3 for f in data['faces']):
+                        db.execute('INSERT OR IGNORE INTO muted_faces VALUES (?,?)',(label,vector))
+                        if db.execute('SELECT count(*) FROM muted_faces WHERE label=?',(label,)).fetchone()[0]>=12:
+                            break
+            self._set_state(db,'muted',sorted(muted))
+            return dict(names=names)
+
+    def stop_import(self):
+        if not self._busy.locked():
+            with self._db() as db:
+                self._set_state(db,'nasImport',None)
+
+    def import_nas(self,source=None,dest=None,recursive=True,folder_mode=False):
+        if not self._locating.acquire(False):
+            return dict(error='Bitte den Ortsabgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte laufenden Scan abwarten.')
+        try:
+            self._stop.clear()
+            with self._db() as db:
+                saved=self._state(db,'nasImport',None)
+                automatic=source is None
+                if automatic:
+                    if not saved:
+                        return dict(cancelled=True)
+                    source,dest,recursive,folder_mode=[saved[k] for k in ('source','dest','recursive','folder')]
+                root=checked_folder(source,'Eingang').resolve(strict=True)
+                nas=checked_folder(dest,'NAS').resolve(strict=True)
+                nasimport.check_roots(root,nas)
+                config=dict(source=str(root),dest=str(nas),recursive=recursive,folder=folder_mode)
+                if automatic and config!= {k:saved[k] for k in config}:
+                    raise ValueError('Ordnerzuordnung geändert.')
+                marker=nas/'.butchies-fotosort-id'
+                if saved and all(saved.get(k)==v for k,v in config.items()):
+                    if marker.read_text('ascii')!=saved['token']:
+                        raise ValueError('NAS-Kennung geändert. Import gestoppt.')
+                else:
+                    if not window.create_confirmation_dialog(NAME,
+                            'Bei jedem Start automatisch importieren?\nEingang: '+str(root)+
+                            (' (mit Unterordnern)' if recursive else ' (ohne Unterordner)')+
+                            '\nHauptfotothek: '+str(nas)+'\nNach SHA-256-Prüfung werden die Quelldateien dauerhaft gelöscht, auch bei identischem Inhalt. Eine separate Sicherung wird empfohlen.'):
+                        return dict(cancelled=True)
+                    if not marker.exists():
+                        with marker.open('x',encoding='ascii') as f:
+                            f.write(os.urandom(24).hex())
+                config['token']=marker.read_text('ascii')
+                if len(config['token'])!=48 or linked(marker):
+                    raise ValueError('NAS-Kennung ungültig.')
+                self._set_state(db,'nasImport',config)
+                db.executemany('INSERT OR REPLACE INTO state VALUES (?,?)',[('source',str(nas)),('dest','')])
+                db.commit()
+                db.execute('CREATE TABLE IF NOT EXISTS intake(path TEXT PRIMARY KEY,city TEXT,day TEXT)')
+                lookup={Path(p):i for i,p in db.execute('SELECT id,path FROM photos')}
+                known=dict(db.execute('SELECT key,name FROM places'))
+                details={}
+                def describe(path):
+                    details[path]=read_metadata(path)
+                    return details[path]
+                def read_metadata(path):
+                    preview(path)
+                    day,gps=metadata(path)
+                    point=places.coordinates(gps)
+                    city=known.get(f'{point[0]:.2f},{point[1]:.2f}','') if point else ''
+                    if path in lookup:
+                        item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(lookup[path],)).fetchone()[0])
+                        return item.get('city') or city,item.get('day') or day
+                    return city,day
+                def record(path,out):
+                    if marker.read_text('ascii')!=config['token']:
+                        raise ValueError('NAS-Kennung geändert')
+                    if out not in lookup:
+                        city,day=details[path]
+                        db.execute('INSERT OR REPLACE INTO intake VALUES (?,?,?)',(str(out),city,day))
+                        db.commit()
+                    if path in lookup and out not in lookup:
+                        idx=lookup[path]
+                        item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(idx,)).fetchone()[0])
+                        if item.get('deleted') or not item.get('analyzed'):
+                            return
+                        item.update(sourceRoot=str(nas),folder=str(out.parent.relative_to(nas)),name=out.name)
+                        db.execute('UPDATE photos SET path=?,data=? WHERE id=?',(str(out),json.dumps(item),idx))
+                        db.commit()
+                        lookup[out]=idx
+                def progress(msg):
+                    window.evaluate_js("el('status').textContent="+json.dumps(msg))
+                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress)
+                self._files=[(Path(p),{f[0] for f in json.loads(d)['faces']}) for p,d in db.execute('SELECT path,data FROM photos ORDER BY id')]
+            if not self._stop.is_set():
+                progress('NAS-Fotothek aktualisieren …')
+                result+=' · '+self._scan(str(nas),'',True,True,True)
+            else:
+                result='Gestoppt · '+result
+            return dict(message=result)
+        except Exception as exc:
+            return dict(error='NAS-Import angehalten · '+str(exc))
+        finally:
+            self._busy.release()
+            self._locating.release()
+
     def scan(self,source,dest,recursive,recognize):
         if not self._busy.acquire(False):
             return
         try:
-            try:
-                root=checked_folder(source,'Fotoordner')
-                if archived_path(root):
-                    return 'Alte Erinnerungen ist vom Scan ausgeschlossen.'
-                target_dir=checked_folder(dest,'Zielordner') if dest.strip() else None
-            except ValueError as exc:
-                return str(exc)
-            if target_dir and target_dir.is_relative_to(root):
-                return 'Ziel außerhalb des Fotoordners wählen.'
-            self._stop.clear()
-            with self._db() as db:
-                if db.execute('SELECT COUNT(*) FROM photos').fetchone()[0]!=len(self._files):
-                    return 'Fotothek wurde geändert. Bitte neu öffnen.'
-                db.executemany('INSERT OR REPLACE INTO state VALUES (?,?)',[
-                    ('source',str(root)),('dest',str(target_dir or '')),
-                    ('recursive',str(int(recursive))),('recognize',str(int(recognize)))])
-            self._root,self._dest=root,target_dir
-            known={p for p,_ in self._files}
-            ai=None
-            window.evaluate_js('startImport()')
-            added=skipped=errors=0
-            failed=[]
-            with self._db() as db:
-                for p in walk_files(root,recursive,failed):
-                    if self._stop.is_set():
-                        break
-                    if p.suffix.lower() not in FORMATS:
-                        continue
-                    if p in known:
-                        skipped+=1
-                        if skipped%500==0:
-                            window.evaluate_js(f'importProgress({added},{skipped})')
-                        continue
-                    try:
-                        if not p.is_file():
-                            continue
-                    except OSError:
-                        errors+=1
-                        continue
-                    if recognize and ai is None:
-                        ai=Faces()
-                    try:
-                        im=preview(p)
-                        day,gps=metadata(p)
-                        row=dict(sourceRoot=str(root),name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
-                                 day=day,gps=gps,city='',faces=[])
-                        thumb=im.copy()
-                        thumb.thumbnail((360,265))
-                        row['thumb']=jpg(thumb)
-                        if ai:
-                            self._analyze(db,ai,len(self._files),row,im)
-                        else:
-                            row.update(w=im.width,h=im.height)
-                    except Exception:
-                        errors+=1
-                        continue
-                    data=json.dumps(row)
-                    db.execute('INSERT INTO photos VALUES (?,?,?)',(len(self._files),str(p),data))
-                    db.commit()
-                    known.add(p)
-                    self._files.append((p,set()))
-                    added+=1
-                    window.evaluate_js('addPhoto('+data+')')
-            if ai and added:
-                window.evaluate_js("el('status').textContent='Personen einsortieren …'")
-                with self._db() as db:
-                    result=self._regroup(db)
-                window.evaluate_js('applyPeople('+json.dumps(result)+')')
-            return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'+(f' · {len(failed)} Ordner ohne Zugriff' if failed else '')
+            return self._scan(source,dest,recursive,recognize)
         finally:
             self._busy.release()
+
+    def _scan(self,source,dest,recursive,recognize,silent=False):
+        emit=(lambda code:None) if silent else window.evaluate_js
+        try:
+            root=checked_folder(source,'Fotoordner')
+            if archived_path(root):
+                return 'Ausgeblendet ist vom Scan ausgeschlossen.'
+            target_dir=checked_folder(dest,'Zielordner') if dest.strip() else None
+        except ValueError as exc:
+            return str(exc)
+        if target_dir and target_dir.is_relative_to(root):
+            return 'Ziel außerhalb des Fotoordners wählen.'
+        if not silent:
+            self._stop.clear()
+        with self._db() as db:
+            if db.execute('SELECT COUNT(*) FROM photos').fetchone()[0]!=len(self._files):
+                return 'Fotothek wurde geändert. Bitte neu öffnen.'
+            db.executemany('INSERT OR REPLACE INTO state VALUES (?,?)',[
+                ('source',str(root)),('dest',str(target_dir or '')),
+                ('recursive',str(int(recursive))),('recognize',str(int(recognize)))])
+        self._root,self._dest=root,target_dir
+        known={p for p,_ in self._files}
+        with self._db() as db:
+            if self._state(db,'muted',[]) or self._hidden(db)['names']:
+                recognize=True
+        ai=None
+        emit('startImport()')
+        added=skipped=errors=0
+        failed=[]
+        with self._db() as db:
+            for p in walk_files(root,recursive,failed):
+                if self._stop.is_set():
+                    break
+                if p.suffix.lower() not in FORMATS:
+                    continue
+                if p in known:
+                    skipped+=1
+                    if skipped%500==0:
+                        emit(f'importProgress({added},{skipped})')
+                    continue
+                try:
+                    if not p.is_file():
+                        continue
+                except OSError:
+                    errors+=1
+                    continue
+                if recognize and ai is None:
+                    ai=Faces()
+                try:
+                    im=preview(p)
+                    day,gps=metadata(p)
+                    row=dict(sourceRoot=str(root),name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
+                             day=day,gps=gps,city='',faces=[])
+                    if silent:
+                        hint=db.execute('SELECT city,day FROM intake WHERE path=?',(str(p),)).fetchone()
+                        if hint:
+                            row.update(city=hint[0],day=hint[1])
+                    thumb=im.copy()
+                    thumb.thumbnail((360,265))
+                    row['thumb']=jpg(thumb)
+                    if ai:
+                        self._analyze(db,ai,len(self._files),row,im)
+                    else:
+                        row.update(w=im.width,h=im.height)
+                except Exception:
+                    errors+=1
+                    continue
+                data=json.dumps(row)
+                db.execute('INSERT INTO photos VALUES (?,?,?)',(len(self._files),str(p),data))
+                db.commit()
+                known.add(p)
+                self._files.append((p,set()))
+                added+=1
+                emit('addPhoto('+data+')')
+        if ai and added:
+            emit("el('status').textContent='Personen einsortieren …'")
+            with self._db() as db:
+                result=self._regroup(db)
+            emit('applyPeople('+json.dumps(result)+')')
+        return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'+(f' · {len(failed)} Ordner ohne Zugriff' if failed else '')
 
     def home_photo(self,index):
         """Startseite ohne die Größenbegrenzung der Scan- und Filmstreifenbilder."""
@@ -1186,11 +1377,11 @@ class Studio:
         source=Path(item['sourceRoot']) if item.get('sourceRoot') else self._root
         if not source or not path.is_relative_to(source) or archived_path(source):
             raise ValueError('Bitte zuerst die passende Fotoquelle öffnen.')
-        return source/'Alte Erinnerungen'/'Ausgeblendet'
+        return (source if source.name.casefold()=='alte erinnerungen' else source/'Alte Erinnerungen')/'Ausgeblendet'
 
     def _archive_plan(self,db,indices,person):
         names=self._state(db,'names',{})
-        private=self._hidden(db)['names'] if not self._unlocked else []
+        private=self._state(db,'muted',[])+(self._hidden(db)['names'] if not self._unlocked else [])
         plan={}
         taken=set()
         shared=0
@@ -1362,7 +1553,7 @@ class Studio:
             if not self._dest or not self._root or self._dest.is_relative_to(self._root):
                 return 'Ziel außerhalb der Quelle wählen'
             if archived_path(self._dest):
-                return 'Alte Erinnerungen ist nur zum Ausblenden vorgesehen. Bitte ein anderes Kopierziel wählen.'
+                return 'Ausgeblendet ist nur zum Ausblenden vorgesehen. Bitte ein anderes Kopierziel wählen.'
             try:
                 events=self._events(selected,mode)
             except (ValueError,OSError) as exc:

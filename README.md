@@ -1,5 +1,19 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.10.5 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.11.0 · Zielversion 1.0.0
+
+## Automatischer NAS-Import
+Unter **Scan & Ordner** einen separaten Eingang und die NAS-Freigabe angeben. „NAS-Import bei jedem Start“ aktivieren, Unterordner und Sortierung wählen und einmal bestätigen. Bei bestehenden Installationen ist die Funktion zunächst aus. „Deaktivieren“ beendet den Startimport.
+
+**Achtung:** Nach erfolgreicher Übertragung löscht FotoSort die Quelldatei dauerhaft, auch wenn bereits eine bytegleiche Datei mit anderem Namen auf dem NAS liegt. Nach dem Verschieben ist das NAS möglicherweise die einzige Kopie. Separate Sicherung vorhalten. Keine synchronisierten Cloud-Ordner als Eingang verwenden. Die Datei .butchies-fotosort-id im Ziel dient der Wiedererkennung.
+
+Bei jedem Start werden die Verzeichnisse durchlaufen. SHA-256-Werte unveränderter NAS-Dateien werden zwischengespeichert, neue Fotopfade analysiert. FotoSort prüft Kopien vor der Umbenennung und liest Quelle und endgültiges Ziel vor dem Löschen erneut. Bestehende NAS-Dubletten bleiben unangetastet. Bei Namenskonflikten wird eine Nummer ergänzt. Unlesbare Fotos bleiben im Eingang.
+
+Sortierung nach bekanntem Ort und Datum, alternativ Ort und Ordner. Fehlende Angaben ergeben „Ohne Ort“ und „Ohne Datum“. RAW erhält einen Unterordner, Hochzeiten behalten ihre Unterordner. Die NAS-Fotothek ist die Arbeitsgrundlage für weitere Bearbeitung. Die Freigabe darf selbst „Alte Erinnerungen“ heißen. Ausgeblendet und _FotoSort_Papierkorb bleiben ausgeschlossen.
+
+## Personen, Momente und Google Fotos
+Rechtsklick auf die Personenkachel → **Person ausblenden** blendet auch Gruppenbilder aus. Die lokalen Gesichtsmerkmale bleiben zur Erkennung neuer Treffer gespeichert. Einstellungen → Personen bietet das Wiedereinblenden. Die Zuordnung kann irren. Der Anzeigefilter ersetzt keinen Zugriffsschutz. Passwortsperre und Verschieben ins Archiv sind separate Aktionen.
+
+Eine Erinnerung auf der Startseite öffnet die Diashow „Momente“ mit Pause, Blättern und Wechsel zum Tag. Unter Google Fotos einen entpackten Takeout-Ordner mit der Fotothek vergleichen. Der Vergleich ist schreibgeschützt und zeigt bis zu 50 fehlende Pfade. Keine direkte Cloud-Synchronisierung. Zum Löschen Google Fotos öffnen und dort die Auswahl prüfen.
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.

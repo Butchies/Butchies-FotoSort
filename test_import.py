@@ -1,0 +1,97 @@
+import tempfile,unittest,threading,json
+from pathlib import Path
+from unittest.mock import patch,Mock
+from PIL import Image
+import desktop,nasimport
+from test_people import unit
+
+
+class ImportTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base=Path(tmp.name).resolve()
+        self.src=base/'Eingang'
+        self.nas=base/'Alte Erinnerungen'
+        self.src.mkdir()
+        self.nas.mkdir()
+        for p in (patch.object(desktop,'CONFIG',base/'preferences.json'),
+                  patch.object(desktop,'window',Mock(),create=True),
+                  patch.object(desktop,'Faces')):
+            p.start()
+            self.addCleanup(p.stop)
+        desktop.Faces.return_value.scan.return_value=[]
+        self.app=desktop.Studio()
+
+    def photo(self,path,color='red'):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        Image.new('RGB',(90,100),color).save(path)
+        return path
+
+    def start(self):
+        r=self.app.import_nas(str(self.src),str(self.nas))
+        self.assertNotIn('error',r)
+        return r['message']
+
+    def test_move_restart_duplicate_archive(self):
+        p=self.photo(self.src/'a.jpg')
+        original=p.read_bytes()
+        self.photo(self.nas/'Ausgeblendet'/'Personen'/'A'/'alt.jpg')
+        self.assertIn('1 übertragen',self.start())
+        self.assertFalse(p.exists())
+        out=self.nas/'Ohne Ort'/'Ohne Datum'/'a.jpg'
+        self.assertEqual(out.read_bytes(),original)
+        app=desktop.Studio()
+        self.assertEqual(app.init()['source'],str(self.nas))
+        self.photo(self.src/'b.jpg')
+        self.assertIn('1 Dubletten',app.import_nas()['message'])
+        self.assertEqual(len(app._files),1)
+        self.assertFalse((self.src/'b.jpg').exists())
+        self.assertIn('0 neu',app.import_nas()['message'])
+        self.assertEqual(desktop.Faces.return_value.scan.call_count,1)
+        self.photo(self.src/'c.jpg')
+        self.assertEqual(app.compare_google(str(self.src))['same'],1)
+        (self.nas/'.butchies-fotosort-id').unlink()
+        self.assertIn('error',app.import_nas())
+        self.assertTrue((self.src/'c.jpg').exists())
+
+    def test_collision_event_and_corruption(self):
+        self.photo(self.src/'Hochzeit'/'Feier'/'a.jpg')
+        old=self.photo(self.nas/'Ohne Ort'/'Hochzeit'/'Feier'/'a.jpg','blue')
+        before=old.read_bytes()
+        self.start()
+        self.assertEqual(old.read_bytes(),before)
+        self.assertTrue(old.with_name('a (2).jpg').exists())
+        p=self.photo(self.src/'a.jpg','yellow')
+        with patch.object(nasimport,'publish',return_value=old):
+            self.assertIn('1 Fehler',self.start())
+        self.assertTrue(p.exists())
+        with self.assertRaises(ValueError):
+            nasimport.check_roots(self.src,self.src)
+
+    def test_cancel(self):
+        p=self.photo(self.src/'a.jpg')
+        q=self.photo(self.nas/'b.jpg')
+        stop=threading.Event()
+        with p.open('rb') as f:
+            sha=nasimport.digest(f,stop)
+        with self.assertRaises(InterruptedError):
+            stop.set()
+            nasimport.finish(p,q,nasimport.fingerprint(p),sha,stop,Mock())
+        self.assertTrue(p.exists())
+
+    def test_hidden_match(self):
+        desktop.Faces.return_value.scan.return_value=[dict(box=[5,5,50,50],vector=unit(1),good=True,usable=True,quality=1.)]
+        for i in range(4):
+            self.photo(self.src/f'{i}.jpg',(50*i,40,50))
+        self.start()
+        gid=next(iter(self.app._files[0][1]))
+        self.app.annotate({str(gid):'Anna'},[])
+        self.app.mute_person(gid)
+        self.photo(self.src/'another.jpg','green')
+        app=desktop.Studio()
+        self.assertIn('1 übertragen',app.import_nas()['message'])
+        self.assertIn(gid,app._files[-1][1])
+        self.assertEqual(app.hidden()['muted'],['anna'])
+        app.mute_person(gid,False)
+        self.assertFalse(app.hidden()['muted'])

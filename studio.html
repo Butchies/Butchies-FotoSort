@@ -157,6 +157,7 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 <div id="form">
 <label for="source">Fotoordner </label><div class="row pathrow"><input id="source" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Fotos" oninput="folderInput()"><button class="picker" onclick="pick('source')" title="Fotoordner auswählen" data-i="folder">Durchsuchen</button></div>
 <div class="choices"><label><input id="recursive" type="checkbox" checked> Unterordner</label><label><input id="recognize" type="checkbox" checked> Gesichter gruppieren</label></div>
+<div class="choices"><label><input id="nasAuto" type="checkbox" onchange="nasMode()"> NAS-Import bei jedem Start</label><button id="nasStop" hidden onclick="disableNas()">Deaktivieren</button></div>
 <label for="dest">Zielordner <em>Optional</em></label><div class="row pathrow"><input id="dest" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Sortiert" oninput="folderInput()"><button class="picker" onclick="pick('dest')" title="Zielordner auswählen" data-i="folder">Durchsuchen</button></div>
 <label>Sortierung beim Kopieren</label><select id="sortMode"><option>Ort → Datum</option><option>Person → Ort → Datum</option><option>Person</option><option>Ort → Ordner</option></select>
 <p id="safety">Beim Scan bleiben deine Originale unverändert.</p>
@@ -176,12 +177,13 @@ function notice(t){if(!t)return;el('notice').textContent=t;el('notice').hidden=f
 window.onunhandledrejection=e=>notice(String(e.reason))
 function control(action){return api.control(action).then(notice)}
 function make(tag,parent,text=''){let e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
-let covers={},hidden={names:[],set:false,unlocked:false},own=[]
+let restoring=false,covers={},hidden={names:[],set:false,unlocked:false},own=[]
 // Personen mit eigenem Ordner erscheinen nicht mehr in der normalen Galerie
 function inOwn(i){return photos[i].faces.some(f=>own.includes((names[f[0]]||'').trim().toLowerCase()))}
 function isShown(i){
  const p=photos[i]
- if(!p||p.deleted)return false
+ if(!p||p.deleted||p.pending)return false
+ if(p.faces.some(f=>hidden.muted?.includes((names[f[0]]||'').trim().toLowerCase())))return false
  return hidden.unlocked||!p.faces.some(f=>hidden.names.includes((names[f[0]]||'').trim().toLowerCase()))
 }
 function setCity(i,name){if(photos[i]&&!photos[i].city)photos[i].city=name}
@@ -301,6 +303,7 @@ async function rescanAll(){
 }
 function applyPeople(result){
  for(const [i,data] of Object.entries(result.photos))if(photos[i])Object.assign(photos[i],data)
+ for(const p of photos)delete p.pending
  names=result.names;album=null;refreshLibrary()
 }
 async function regroupPeople(min){
@@ -310,6 +313,9 @@ async function regroupPeople(min){
  applyPeople(result);notice('Personen neu sortiert')
 }
 async function peopleSettings(){
+ for(const [id,name] of Object.entries(names))if(hidden.muted?.includes(name.trim().toLowerCase())){
+  action(name+' wieder einblenden',async()=>{el('modal').close();await mutePerson(id,false)})
+ }
  make('p',panel,'Als Person anzeigen, wenn ein klares Gesicht auf mindestens so vielen Fotos ist (benannte immer):')
  const select=make('select',panel);for(const n of [2,3,4,6,10,20])make('option',select,n+' Fotos').value=n
  select.value=await api.min_photos()
@@ -322,6 +328,7 @@ async function refreshLibrary(){
  gridDirty=true;if(galleryOn)renderGrid();else if(current>=0)select(current,{keep:true})
 }
 function addPhoto(item){
+ if(loading&&!item.faces.length&&item.analyzed&&(hidden.names.length||hidden.muted?.length)&&!restoring)item.pending=true
  let i=photos.length;photos.push(item);gridDirty=true;if(galleryOn&&section==="Fotos"&&!el("find").value){
  if(!i)grid.replaceChildren()
  if(isShown(i)){order.push(i);tile(i)};el("total").textContent=photos.length+" Bilder"
@@ -498,7 +505,7 @@ async function copyFiles(){
  if(el('path').value.trim()){if(!await setTarget(el('path').value,notice))return}
  else if(!await destination())return
  busy=true;el('open').textContent='Stopp'
- try{notice(await api.export([...selected].map(i=>[i,photos[i].city,photos[i].day]),names,prefs.mode))}
+ try{notice(await api.export([...selected].filter(isShown).map(i=>[i,photos[i].city,photos[i].day]),names,prefs.mode))}
  finally{busy=false;openButton()}
 }
 function dialog(title,menu=false){el('title').textContent=title;nav.hidden=!menu;nav.replaceChildren();panel.replaceChildren();el('modal').showModal()}
@@ -725,7 +732,7 @@ async function markPerson(index){
  const input=field('Name','');input.placeholder='Namen auswählen oder neu eingeben';input.maxLength=100
  const list=make('datalist',panel);list.id='markNames';input.setAttribute('list',list.id)
  for(const n of new Set(Object.values(names).filter(Boolean).sort((a,b)=>a.localeCompare(b,'de')))){
-  if(hidden.unlocked||!hidden.names.includes(n.trim().toLowerCase()))make('option',list).value=n
+  if(!hidden.muted?.includes(n.trim().toLowerCase())&&(hidden.unlocked||!hidden.names.includes(n.trim().toLowerCase())))make('option',list).value=n
  }
  const msg=make('p',panel);msg.setAttribute('role','alert')
  const buttons=make('div',panel);buttons.className='row'
@@ -957,12 +964,15 @@ function sortGroups(a,b){
 function showMenu(e){
  if(setup||el('modal').open||e.target.closest('input,select'))return
  e.preventDefault()
- const person=e.target.closest('#grid button[data-person]')
+ const person=e.target.closest('#grid button[data-person],#grid .cards button[data-person]')
  if(person){
   const id=+person.dataset.person;menu.replaceChildren()
   const add=(label,fn)=>{let b=make('button',menu,label);b.onclick=()=>{menu.hidden=true;fn()}}
   if(hidden.names.includes((names[id]||'').trim().toLowerCase()))add('Wieder einblenden',()=>unhidePerson(id))
-  else add('Nur Anzeige sperren (Passwort)',()=>hidePerson(id))
+  else {
+   add('Person ausblenden',()=>mutePerson(id))
+   add('Nur Anzeige sperren (Passwort)',()=>hidePerson(id))
+  }
   add('Fotos zum Ausblenden auswählen …',()=>{switchSection('Personen','p'+id);notice('Fotos auswählen, dann Rechtsklick → Auswahl ausblenden …')})
   add('Eigenschaften (Name, eigener Ordner)',()=>personProperties(id))
   add('Titelbild wählen',()=>chooseCover(id))
@@ -1109,13 +1119,14 @@ function front(){
    if(id===4&&p.day)put(m,i,m,'','Monatsalben')
   }
   if(!groups.size)continue
-  make('h3',grid,blocks[id])
+  make('h3',grid,id===0?'Momente · Erinnerungen':blocks[id])
   const row=make('div',grid);row.className='cards kind'+id
   const entries=[...groups]
   if(id===0)entries.sort((a,b)=>Number(b[1].title.startsWith('Heute vor'))-Number(a[1].title.startsWith('Heute vor')))
   if(id===2||id===3)entries.sort((a,b)=>b[1].count-a[1].count)
   for(const [key,g] of entries.slice(0,12)){
    const b=make('button',row),img=make('img',b)
+   if(id===2)b.dataset.person=key.slice(1)
    if(id===2&&g.cover)img.src=g.cover
    else startImage(img,g.i)
    if(id===0){
@@ -1124,7 +1135,8 @@ function front(){
    }
    make('span',b,g.title)
    make('small',b,g.sub||g.count+(g.count===1?' Foto':' Fotos'))
-   if(g.group)b.onclick=()=>switchSection(g.group,key)
+   if(id===0)b.onclick=()=>moment(key,all)
+   else if(g.group)b.onclick=()=>switchSection(g.group,key)
    else {shown.add(g.i);b.dataset.i=g.i;b.onclick=()=>{select(g.i);toggleGallery(false)}}
   }
  }
@@ -1198,12 +1210,95 @@ for(let dir of ['n','s','e','w','ne','nw','se','sw']){
  }
 }
 let setup=true,source='',dest='',section='Fotos',album=null,loading=false
+async function mutePerson(id,enabled=true){
+ const r=await api.mute_person(+id,enabled)
+ if(r.error)return notice(r.error)
+ names=r.names;album=null;selected.clear()
+ await refreshLibrary()
+ notice(enabled?'Person und gemeinsame Fotos ausgeblendet. Erkennung bleibt aktiv.':'Wieder eingeblendet')
+}
+function googlePhotos(){
+ dialog('Google Fotos · Abgleich')
+ make('p',panel,'Google Fotos über Takeout exportieren und entpacken. FotoSort vergleicht den Inhalt mit der Hauptfotothek per SHA-256. Dabei wird nichts gelöscht.')
+ action('Google Takeout öffnen',()=>api.open_google(true))
+ const status=make('p',panel)
+ const compare=action('Entpackten Ordner vergleichen',async()=>{
+  const path=await api.choose_folder();if(!path)return
+  compare.disabled=true;status.textContent='Dateien prüfen …'
+  try{
+   const r=await api.compare_google(path)
+   status.style.whiteSpace='pre-wrap'
+   status.textContent=r.error||[r.same+' identisch · '+r.missing+' ohne Treffer · '+r.errors+' Fehler',...r.samples].join('\n')
+  }finally{compare.disabled=false}
+ })
+ make('p',panel,'Zum Löschen die Fotos bei Google selbst prüfen. Das kann auch synchronisierte Geräte betreffen.')
+ action('Google Fotos öffnen',()=>api.open_google(false))
+}
+function moment(day,ids){
+ const list=ids.filter(i=>isShown(i)&&photos[i].day===day&&!inOwn(i))
+ if(!list.length)return
+ dialog('Momente · '+day)
+ const modal=el('modal'),image=make('img',panel),status=make('b',panel)
+ image.style.cssText='width:100%;height:43vh;object-fit:contain;border-radius:16px;background:#10252b'
+ const row=make('div',panel);row.className='row'
+ let pos=0,playing=true,timer,seq=0
+ const btn=(title,fn)=>{const b=make('button',row,title);b.onclick=fn;return b}
+ btn('‹ Zurück',()=>show(-1))
+ const play=btn('Pause',()=>{playing=!playing;play.textContent=playing?'Pause':'Weiter';show(0)})
+ btn('Weiter ›',()=>show(1))
+ btn('Zum Tag',()=>{modal.close();switchSection('Tage',day)})
+ function stop(){clearTimeout(timer);seq++}
+ modal.addEventListener('close',stop,{once:true})
+ async function show(step){
+  stop();const n=seq
+  pos=(pos+step+list.length)%list.length
+  const i=list[pos]
+  if(!isShown(i))return modal.close()
+  status.textContent=[photos[i].city,day,(pos+1)+' / '+list.length].filter(Boolean).join(' · ')
+  const src=await api.home_photo(i)
+  if(n!==seq||!modal.open)return
+  image.src=src||photos[i].thumb
+  if(playing&&list.length>1)timer=setTimeout(()=>show(1),4500)
+ }
+ show(0)
+}
+function nasMode(){
+ const on=el('nasAuto').checked
+ el('recognize').disabled=on
+ if(on)el('recognize').checked=true
+ el('safety').textContent=on?'NAS wird Hauptfotothek. Nach SHA-256-Prüfung werden auch identische Quelldateien gelöscht.':'Beim Scan bleiben deine Originale unverändert.'
+ el('form').querySelector('[for=dest]').textContent=on?'NAS-Hauptfotothek':'Zielordner (optional)'
+ el('form').querySelector('[for=source]').textContent=on?'Eingangsordner':'Fotoordner'
+ for(const opt of el('sortMode').options)opt.disabled=on&&[1,2].includes(opt.index)
+ if(on&&el('sortMode').selectedOptions[0].disabled)el('sortMode').selectedIndex=0
+ el('launch').firstChild.textContent=on?'NAS-Import starten ':prefs.source?'Nur neue Bilder scannen ':'Fotothek erstellen '
+}
+async function restoreRows(){restoring=true;try{await api.restore_library()}finally{restoring=false}}
+async function runNas(auto){
+ const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3)
+ if(r.cancelled&&!auto)return
+ Object.assign(prefs,await api.init())
+ if(!auto&&!prefs.nasImport)return notice(r.error)
+ photos=[];order=[];strip.replaceChildren();selected.clear();current=-1;pic.removeAttribute('src');el('marks').replaceChildren()
+ names=prefs.names||{};hidden=await api.hidden();source=prefs.source;dest=prefs.dest
+ loading=true;openLibrary()
+ await restoreRows()
+ notice(r.error||r.message)
+}
+async function disableNas(){
+ await api.stop_import();Object.assign(prefs,await api.init());home(true);notice('Automatischer Import deaktiviert')
+}
 function home(value){
  setup=value;document.body.classList.toggle('setup',value);el('home').hidden=!value
  if(value){
   source=prefs.source||'';dest=el('path').value||prefs.dest||''
   el('recursive').checked=prefs.recursive!==false;el('recognize').checked=prefs.recognize!==false
   el('sortMode').selectedIndex=prefs.mode
+  el('nasAuto').checked=!!prefs.nasImport;el('nasStop').hidden=!prefs.nasImport
+  if(prefs.nasImport){
+   source=prefs.nasImport.source;dest=prefs.nasImport.dest;el('recursive').checked=prefs.nasImport.recursive
+   el('sortMode').selectedIndex=prefs.nasImport.folder?3:0
+  }
   el('backHome').hidden=!prefs.source
   el('intro').querySelector('h1').textContent=prefs.source?'Fotothek ergänzen':'Deine Fotothek einrichten'
   el('intro').querySelector('p').textContent=prefs.source?'Nur neue Dateipfade werden analysiert. Vorhandene Bilder, Namen, Orte und Datumsangaben bleiben erhalten.':'Wähle den Ordner mit deinen Fotos. Du kannst auch ein verbundenes NAS verwenden.'
@@ -1216,7 +1311,7 @@ function updateFolders(){
   el(key).value=value;el(key).title=value
  }
  el('launch').disabled=!source||busy
- el('launch').firstChild.textContent=prefs.source?'Nur neue Bilder scannen ':'Fotothek erstellen '
+ nasMode()
 }
 async function pick(key){
  const chosen=await api.choose_folder()
@@ -1242,6 +1337,11 @@ async function beginScan(){
   if(await offerShares(source,p=>{source=p;updateFolders()}))return
   if(dest&&await offerShares(dest,p=>{dest=p;updateFolders()}))return
   el('mode').selectedIndex=el('sortMode').selectedIndex;savePrefs()
+  if(el('nasAuto').checked){
+   if(!dest)return notice('NAS-Hauptfotothek angeben')
+   return await runNas(false)
+  }
+  if(prefs.nasImport){await api.stop_import();prefs.nasImport=null}
   let rec=el('recursive').checked,faces=el('recognize').checked
   let msg=await api.scan(source,dest,rec,faces)
   if(setup){notice(msg);return}
@@ -1264,6 +1364,7 @@ async function start(){
  for(let [name,sym] of [['Startseite','photo'],['Fotos','photo'],['Monatsalben','folder'],['Tage','photo'],['Personen','people'],['Orte','pin'],['Ordner','folder']]){
   let b=make('button',el('rail'),name);b.dataset.section=name;b.insertAdjacentHTML('afterbegin',icon(sym));b.onclick=()=>switchSection(name)
  }
+ const google=make('button',el('rail'),'Google Fotos');google.onclick=googlePhotos
  let config=make('button',el('rail'),'Darstellung');config.onclick=()=>settings(5)
  let other=make('button',el('rail'),'Scan & Ordner');other.insertAdjacentHTML('afterbegin',icon('gear'));other.onclick=()=>scan(false)
  home(true)
@@ -1271,7 +1372,7 @@ async function start(){
   busy=true;loading=true;names=prefs.names||{};openLibrary()
   el('status').textContent='Fotothek wird geladen …'
   hidden=await api.hidden()
-  try{await api.restore_library()}finally{busy=false;loading=false;await refreshLibrary();el('status').textContent=photos.length+' Fotos'}
+  try{if(prefs.nasImport){el('open').textContent='Stopp';await runNas(true);openButton()}else await restoreRows()}finally{busy=false;loading=false;await refreshLibrary();el('status').textContent=photos.length+' Fotos'}
  }
  document.body.dataset.ready='yes'
  if(prefs.source)locatePlaces()
