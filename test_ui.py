@@ -4,10 +4,30 @@ import updates
 
 
 class TestStudio(unittest.TestCase):
-    def test_assets(self):
-        for name in ['welcome','strip']:
-            self.assertTrue(jpg(preview(BASE/'assets'/(name+'.jpg'))).startswith('data:image/jpeg;base64,'))
-        self.assertIn('pywebviewready',(BASE/'studio.html').read_text('utf8'))
+    def test_first_run_and_reopen(self):
+        import desktop, tempfile
+        from unittest.mock import patch, Mock
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root=desktop.Path(d)
+            source=root/'Fotos'
+            source.mkdir()
+            Image.new('RGB',(480,320)).save(source/'Bild.jpg')
+            with patch.object(desktop,'CONFIG',root/'preferences.json'),patch.object(desktop,'window',Mock(),create=True):
+                studio=Studio()
+                self.assertFalse(studio.init()['source'])
+                studio.scan(str(source),'',True,False)
+                self.assertEqual(len(studio._files),1)
+                studio.annotate({'0':'Martin'},[[0,'Jena','14.06.2024']])
+                other=Studio()
+                self.assertEqual(other.init()['names'],{'0':'Martin'})
+                other.restore_library()
+                self.assertIn('Jena',desktop.window.evaluate_js.call_args.args[0])
+                self.assertEqual(len(other._files),1)
+                self.assertTrue(other.photo(0).startswith('data:image/jpeg;base64,'))
+                self.assertIn('Ziel',other.scan(str(source),str(source),False,False))
+                self.assertEqual(len(other._files),1)
+        self.assertNotIn('@welcome@',(BASE/'studio.html').read_text('utf8'))
 
     def test_release(self):
         name='Butchies-FotoSort-Setup-8.0.0-x64.exe'

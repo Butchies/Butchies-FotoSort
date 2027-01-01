@@ -53,8 +53,49 @@ class Studio:
         except (OSError,ValueError):
             pass
 
+    def _db(self):
+        import sqlite3
+        CONFIG.parent.mkdir(parents=True,exist_ok=True)
+        db=sqlite3.connect(CONFIG.with_name('library.sqlite'),timeout=15)
+        db.execute('CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,path TEXT,data TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT)')
+        return db
+
     def init(self):
-        return dict(version=updates.VERSION,**self._prefs)
+        with self._db() as db:
+            state=dict(db.execute('SELECT key,value FROM state'))
+        self._root=Path(state['source']) if state.get('source') else None
+        self._dest=Path(state['dest']) if state.get('dest') else None
+        return dict(version=updates.VERSION,source=state.get('source',''),dest=state.get('dest',''),
+                    recursive=state.get('recursive','1')=='1',recognize=state.get('recognize','1')=='1',
+                    names=json.loads(state.get('names','{}')),**self._prefs)
+
+    def choose_folder(self):
+        choice=window.create_file_dialog(webview.FOLDER_DIALOG)
+        return str(Path(choice[0]).resolve()) if choice else ''
+
+    def restore_library(self):
+        if not self._busy.acquire(False):
+            return
+        try:
+            self._files=[]
+            with self._db() as db:
+                for path,data in db.execute('SELECT path,data FROM photos ORDER BY id'):
+                    item=json.loads(data)
+                    self._files.append((Path(path),{f[0] for f in item['faces']}))
+                    window.evaluate_js('addPhoto('+json.dumps(item)+')')
+        finally:
+            self._busy.release()
+
+    def annotate(self,names,changes):
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO state VALUES ('names',?)",(json.dumps(names),))
+            for idx,city,day in changes:
+                result=db.execute('SELECT data FROM photos WHERE id=?',(idx,)).fetchone()
+                if result:
+                    item=json.loads(result[0])
+                    item.update(city=city,day=day)
+                    db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
 
     def preferences(self,auto,small,mode,size,adaptive,fit):
         self._prefs=dict(auto=bool(auto),small=bool(small),mode=int(mode),size=max(100,min(360,int(size))),
@@ -111,51 +152,67 @@ class Studio:
             self._stop.set()
 
     def destination(self):
-        d=window.create_file_dialog(webview.FOLDER_DIALOG)
-        if d:
-            self._dest=Path(d[0]).resolve()
+        selected=self.choose_folder()
+        if selected:
+            self._dest=Path(selected)
+            with self._db() as db:
+                db.execute("INSERT OR REPLACE INTO state VALUES ('dest',?)",(selected,))
         return str(self._dest or '')
 
-    def scan(self,repeat=False):
+    def scan(self,source,dest,recursive,recognize):
         if not self._busy.acquire(False):
             return
         try:
-            if repeat and self._root:
-                if not window.create_confirmation_dialog(NAME,'Erneut scannen und die bisherigen Zuordnungen zurücksetzen?'):
-                    return
-            else:
-                d=window.create_file_dialog(webview.FOLDER_DIALOG)
-                if not d:
-                    return
-                self._root=Path(d[0]).resolve()
+            if not source or not Path(source).is_dir():
+                return 'Fotoordner nicht erreichbar. Bitte Verbindung prüfen.'
+            root=Path(source).resolve()
+            target_dir=Path(dest).resolve() if dest else None
+            if target_dir and (not target_dir.is_dir() or target_dir.is_relative_to(root)):
+                return 'Ziel außerhalb des Fotoordners wählen.'
+            ai=Faces() if recognize else None
             self._stop.clear()
+            self._root,self._dest=root,target_dir
             self._files=[]
+            with self._db() as db:
+                db.execute('DELETE FROM photos')
+                db.execute('DELETE FROM state')
+                db.executemany('INSERT INTO state VALUES (?,?)',[
+                    ('source',str(root)),('dest',str(target_dir or '')),
+                    ('recursive',str(int(recursive))),('recognize',str(int(recognize)))])
             window.evaluate_js('resetScan()')
-            ai=Faces()
             errors=0
-            for p in self._root.rglob('*'):
-                if self._stop.is_set():
-                    break
-                if p.suffix.lower() not in FORMATS or not p.is_file():
-                    continue
-                try:
-                    im=preview(p)
-                    faces=[[g,*box] for g,box,score in ai.scan(im)]
-                    day,gps=metadata(p)
-                    row=dict(name=p.name,day=day,gps=gps,city='',faces=faces,w=im.width,h=im.height)
-                    im.thumbnail((360,265))
-                    row['thumb']=jpg(im)
-                except Exception:
-                    errors+=1
-                    continue
-                self._files.append((p,{f[0] for f in faces}))
-                window.evaluate_js('addPhoto('+json.dumps(row)+')')
+            with self._db() as db:
+                for p in (root.rglob('*') if recursive else root.glob('*')):
+                    if self._stop.is_set():
+                        break
+                    if p.suffix.lower() not in FORMATS or not p.is_file():
+                        continue
+                    try:
+                        im=preview(p)
+                        faces=[[g,*box] for g,box,score in ai.scan(im)] if ai else []
+                        day,gps=metadata(p)
+                        row=dict(name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
+                                 day=day,gps=gps,city='',faces=faces,w=im.width,h=im.height)
+                        im.thumbnail((360,265))
+                        row['thumb']=jpg(im)
+                    except Exception:
+                        errors+=1
+                        continue
+                    data=json.dumps(row)
+                    db.execute('INSERT INTO photos VALUES (?,?,?)',(len(self._files),str(p),data))
+                    self._files.append((p,{f[0] for f in faces}))
+                    if len(self._files)%30==0:
+                        db.commit()
+                    window.evaluate_js('addPhoto('+data+')')
             return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {len(self._files)} Fotos · {errors} Fehler'
         finally:
             self._busy.release()
 
     def photo(self,index):
-        return jpg(preview(self._files[index][0]))
+        try:
+            return jpg(preview(self._files[index][0]))
+        except Exception:
+            return ''
 
     def export(self,selected,names,mode):
         if not self._busy.acquire(False):
@@ -208,8 +265,6 @@ if __name__=='__main__':
     api=Studio()
     smoke='--smoke' in sys.argv
     html=(BASE/'studio.html').read_text('utf8')
-    for key in ['strip','welcome']:
-        html=html.replace('@'+key+'@','data:image/jpeg;base64,'+base64.b64encode((BASE/'assets'/(key+'.jpg')).read_bytes()).decode())
     window=webview.create_window(NAME,html=html,js_api=api,frameless=True,easy_drag=False,
         width=1240,height=780,min_size=(920,540),background_color='#151516',maximized=False)
     def loaded():

@@ -13,7 +13,7 @@ jobs:
       - run: python -m pip install -r requirements.txt pyinstaller
       - run: python prepare.py
       - run: python -m unittest
-      - run: python -m PyInstaller --windowed --onedir --name "Butchies FotoSort" --add-data "studio.html:." --add-data "assets:assets" --collect-all webview --hidden-import=webview.platforms.edgechromium --hidden-import=webview.platforms.winforms --add-data "models:models" --collect-all rawpy --collect-all pillow_heif desktop.py
+      - run: python -m PyInstaller --windowed --onedir --name "Butchies FotoSort" --add-data "studio.html:." --collect-all webview --hidden-import=webview.platforms.edgechromium --hidden-import=webview.platforms.winforms --add-data "models:models" --collect-all rawpy --collect-all pillow_heif desktop.py
       - shell: pwsh
         run: |
           $process = Start-Process -FilePath '.\dist\Butchies FotoSort\Butchies FotoSort.exe' -ArgumentList '--smoke' -WorkingDirectory $PWD -PassThru
@@ -48,4 +48,4 @@ jobs:
           file=$(find . -name 'Butchies-FotoSort-Setup-*-x64.exe' -print -quit)
           version=$(basename "$file" | sed -E 's/^Butchies-FotoSort-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64.exe$/v\1/')
           if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Fenstermodus mit runden Ecken, Galerie, Bildgrößen und Kontextmenü."
+          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Ersteinrichtung und lokale Fotothek mit Zeitleiste, Personen, Orten und Suche."

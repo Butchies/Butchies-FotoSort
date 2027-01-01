@@ -47,31 +47,80 @@ input[type=range]{accent-color:var(--gold);width:155px;padding:0}
 #path{cursor:pointer}
 @media(max-width:1300px){header .extra{display:none}header .divider{display:none}}
 @media(max-width:1050px){header{gap:2px}header #status{max-width:13vw}#gallery .row{gap:6px}#gallery input{max-width:106px}}
+body{background:#121314}header{grid-row:1}body.setup :is(main,#gallery,#film,footer,#switch,#section,#open,.divider,#status){display:none!important}
+#home{grid-row:2/5;overflow:auto;background:radial-gradient(ellipse at 29% 42%,#30291c 0,transparent 58%),#121314;display:flex;padding:22px}
+.welcomePanel{margin:auto;display:grid;grid-template-columns:39% 61%;width:min(960px,94%);overflow:hidden;background:#1c1d1f;border:1px solid #444342;border-radius:20px;box-shadow:0 24px 70px #0006}
+#intro,#form{padding:clamp(25px,3vw,54px);display:flex;flex-direction:column;justify-content:center}
+#intro{background:linear-gradient(145deg,#2c2820,#171719 76%);border-right:1px solid #403d37;gap:18px}
+#intro small{font-weight:bold;font-size:12px;color:#fec451;letter-spacing:2px}
+#intro h1{font-size:clamp(29px,2.7vw,44px);line-height:1.13;margin:0;letter-spacing:-1px}
+#intro p,#safety{margin:0;color:#b5b6b9;line-height:1.6}
+#intro .local,.choices,.choices label{display:flex;align-items:center;gap:8px;color:#d0d0d0}
+#intro .local span,.picker span:first-child{color:var(--gold);display:flex}
+#form{gap:12px;min-width:0}#form>label{font-weight:600}#form em{font-size:.87em;color:#999;font-weight:400;font-style:normal;margin-left:6px}
+#form button,#form select{min-height:44px;border-radius:9px}
+#form .picker,#sortMode{background:#141517;text-align:left;border-color:#49494c}
+#form .picker:hover{border-color:var(--gold)}.picker .flex{overflow:hidden;text-overflow:ellipsis}
+.choices{gap:20px;padding-bottom:7px}.choices input{margin:0}#form>label:nth-of-type(3){margin-top:7px}
+#safety{font-size:.94em;margin:4px 0 9px}
+#gallery{padding:0;display:grid;grid-template-columns:clamp(168px,15vw,235px) 1fr;grid-template-rows:auto 1fr}
+#rail{grid-row:1/3;background:#191a1c;padding:22px 10px 12px;border-right:1px solid #353638;display:flex;flex-direction:column;gap:6px;overflow:auto}
+#rail small{color:#96979d;letter-spacing:1.6px;font-weight:bold;margin:6px 12px 12px}#rail button{justify-content:start;padding:12px;border:0;background:transparent}
+#rail button.active,#rail button:hover{background:#3a3020;color:#ffc04a}#rail button:last-child{margin-top:auto}
+#grid{margin:0 13px 10px;display:grid;min-width:0;grid-column:2}
+#gallery>.row{margin:0 18px;gap:10px}#gallery .row #scale{width:90px}#gallery .row #total{flex:auto}
+#gallery .row #find{max-width:none;flex:1;min-width:150px;border-radius:18px;padding:8px 14px}
+#grid h3{grid-column:1/-1;margin:13px 0 1px;font-size:1.25em}
+#grid .album img{object-fit:cover}#grid .face img{border-radius:50%;aspect-ratio:1;max-width:155px;margin:auto}#grid button.face{text-align:center;background:none;border:0}
+#grid .album{color:#eee;font-weight:bold}#grid .album:after{display:none}
+#grid .album span{white-space:normal;overflow-wrap:anywhere}
+#grid .empty{color:#bbb;grid-column:1/-1;text-align:center;padding:4em 0}
+#grid .crumb{grid-column:1/-1;justify-self:start;color:#ffbe38;padding:9px 16px}
+body.setup #home{display:flex}
+@media(max-height:650px){#intro,#form{padding:20px 30px;gap:8px}#form button,#form select{min-height:36px}#intro>svg{max-height:110px!important}#home{padding:10px}}
+@media(max-width:1190px){#gallery #adaptLabel,#gallery #scale,#gallery #pixels{display:none}}
 </style>
-<body>
-<header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status">Beispielbilder</span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
-<main ondblclick="el('tools').hidden=false"><img id="photo"><div id="marks"></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Erneut analysieren</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></main>
+<body class="setup">
+<header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
+<section id="home">
+<div class="welcomePanel">
+<div id="intro"><small>ERSTE SCHRITTE</small><h1>Deine Fotothek<br>einrichten</h1>
+<p>Wähle den Ordner mit deinen Fotos. Du kannst auch ein verbundenes NAS verwenden.</p>
+<svg viewBox="0 0 280 150" style="width:100%;height:auto;max-height:160px" fill="none">
+<g transform="rotate(-12 105 85)" stroke="#cf9733"><rect x="34" y="24" width="157" height="105" rx="11" fill="#28241c"/><path d="M37 99l41-35 22 17 26-21 58 47"/></g>
+<g transform="rotate(8 170 86)" stroke="#ffbe40"><rect x="90" y="23" width="155" height="105" rx="10" fill="#191919"/><circle cx="200" cy="52" r="13" fill="#ffbe40"/><path d="M91 96l43-40 49 44 26-19 35 26v11q0 10-10 10H100q-10 0-10-10Z" fill="#67491b"/><path d="M104 108l39-32 43 40" stroke="#ffd076"/></g></svg>
+<div class="local"><span data-i="ok"></span> Lokale Fotoanalyse</div></div>
+<div id="form">
+<label>Fotoordner</label><button class="picker" onclick="pick('source')"><span data-i="folder"></span><span id="source" class="flex">Ordner auswählen</span>…</button>
+<div class="choices"><label><input id="recursive" type="checkbox" checked> Unterordner</label><label><input id="recognize" type="checkbox" checked> Gesichter gruppieren</label></div>
+<label>Zielordner <em>Optional</em></label><button class="picker" onclick="pick('dest')"><span data-i="folder"></span><span id="dest" class="flex">Später auswählen</span>…</button>
+<label>Sortierung beim Kopieren</label><select id="sortMode"><option>Ort → Datum</option><option>Person → Ort → Datum</option><option>Person</option></select>
+<p id="safety">Beim Scan bleiben deine Originale unverändert.</p>
+<div class="row"><button id="backHome" hidden onclick="home(false)">Zurück</button><button id="launch" class="gold flex" onclick="beginScan()" disabled>Fotothek erstellen <span data-i="right"></span></button></div>
+</div></div></section>
+<main ondblclick="el('tools').hidden=false"><img id="photo"><div id="marks"></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></main>
 <div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
-<section id="gallery" hidden><div class="row"><b id="total" class="flex"></b><select id="sort" onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Dateiname</option><option value="date">Neueste zuerst</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label><button class="outline" onclick="toggleGallery(false)">Einzelbild</button></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><span id="path" onclick="destination()">Noch kein Zielordner</span>⌄</label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option></select></footer>
+<section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum oder Datei suchen" oninput="renderGrid()"><b id="total" class="flex"></b><select id="sort" onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Dateiname</option><option value="date" selected>Neueste zuerst</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><span id="path" onclick="destination()">Noch kein Zielordner</span>⌄</label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option></select></footer>
 <dialog id="modal"><h2><span data-i="gear" class="amber"></span><span id="title"></span><button class="flat" data-i="x" onclick="el('modal').close()"></button></h2><div id="body"><nav></nav><article></article></div></dialog><div id="notice" hidden></div>
 <script>
 const el=id=>document.getElementById(id),pic=el('photo'),strip=el('strip'),panel=document.querySelector('article'),nav=document.querySelector('nav')
-const symbols={gear:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',min:'M5 12h14',max:'M5 5h14v14H5Z',x:'M5 5l14 14M19 5L5 19',folder:'M2 19V5h7l3 3h9v3M2 19l3-8h17l-3 8Z',pen:'M3 21l5-1L21 7l-4-4L4 16Z M14 6l4 4',refresh:'M21 4v6h-6 M3 20v-6h6 M21 10A9 9 0 0 0 4 8 M3 14a9 9 0 0 0 17 2',ok:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7',tick:'M4 13l5 5L20 6',copy:'M8 7h12v15H8Z M5 17H3V2h12v2',left:'M15 4l-8 8 8 8',right:'M9 4l8 8-8 8',photo:'M2 4h20v16H2Z M2 17l6-6 4 4 3-3 7 6 M16 8a1 1 0 1 1 0 .1'}
+const symbols={people:'M2 21v-2a7 5 0 0 1 14 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 4q6 4 0 7 M18 14q4 1 4 6',pin:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0',gear:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',min:'M5 12h14',max:'M5 5h14v14H5Z',x:'M5 5l14 14M19 5L5 19',folder:'M2 19V5h7l3 3h9v3M2 19l3-8h17l-3 8Z',pen:'M3 21l5-1L21 7l-4-4L4 16Z M14 6l4 4',refresh:'M21 4v6h-6 M3 20v-6h6 M21 10A9 9 0 0 0 4 8 M3 14a9 9 0 0 0 17 2',ok:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7',tick:'M4 13l5 5L20 6',copy:'M8 7h12v15H8Z M5 17H3V2h12v2',left:'M15 4l-8 8 8 8',right:'M9 4l8 8-8 8',photo:'M2 4h20v16H2Z M2 17l6-6 4 4 3-3 7 6 M16 8a1 1 0 1 1 0 .1'}
 const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+symbols[k]+'"/></svg>'
 document.querySelectorAll('[data-i]').forEach(x=>x.insertAdjacentHTML('afterbegin',icon(x.dataset.i)))
-const welcome='@welcome@',sheet='@strip@'
-let api,photos=[],names={},demo=true,current=-1,selected=new Set(),busy=false,prefs={auto:true,small:false,mode:0},timer,serial=0
+let api,photos=[],names={},current=-1,selected=new Set(),busy=false,prefs={auto:true,small:false,mode:0},timer,serial=0
 function notice(t){if(!t)return;el('notice').textContent=t;el('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>el('notice').hidden=true,6000)}
 window.onunhandledrejection=e=>notice(String(e.reason))
 function control(action){return api.control(action).then(notice)}
 function make(tag,parent,text=''){let e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 function addPhoto(item){
- let i=photos.length;photos.push(item);gridDirty=true;if(galleryOn){order.push(i);tile(i);el("total").textContent=photos.length+" Bilder"}
+ let i=photos.length;photos.push(item);gridDirty=true;if(galleryOn&&section==="Fotos"&&!el("find").value){
+ if(!i)grid.replaceChildren()
+ order.push(i);tile(i);el("total").textContent=photos.length+" Bilder"
+ }
  let b=make('button',strip);b.title=item.name
- if(demo){b.style.backgroundImage='url('+sheet+')';b.style.backgroundSize='300% 300%';b.style.backgroundPosition=(i%3*50)+'% '+(Math.floor(i/3)*50)+'%'}
- else b.style.backgroundImage='url('+item.thumb+')'
- b.onclick=e=>select(i,e);if(!i)select(i)
- if(!demo)el('status').textContent=photos.length+' Fotos'
+ b.style.backgroundImage='url('+item.thumb+')'
+ b.onclick=e=>select(i,e);if(!i&&!galleryOn)select(i)
+ el('status').textContent=photos.length+' Fotos'
 }
 async function select(i,e={}){
  if(!photos[i])return
@@ -80,18 +129,18 @@ async function select(i,e={}){
  else{if(!e.ctrlKey)selected.clear();selected.add(i)}
  current=i;let ticket=++serial;markSelection()
  Array.from(strip.children).forEach((b,j)=>b.classList.toggle('picked',selected.has(j)))
- if(galleryOn){if(!e.keep&&!e.shiftKey&&!e.ctrlKey)grid.querySelector('[data-i="'+i+'"]')?.scrollIntoView({block:"nearest"});return}
+ if(galleryOn){if(!e.keep&&!e.shiftKey&&!e.ctrlKey)grid.querySelector('button[data-i="'+i+'"]')?.scrollIntoView({block:"nearest"});return}
  strip.children[i].scrollIntoView({block:'nearest',inline:'nearest'})
  el('tools').hidden=false
  el('question').textContent=photos[i].faces.length?'Erkannte Personen bestätigen?':'Ort und Datum prüfen'
- let src=demo?photos[i].src:await api.photo(i)
+ let src=await api.photo(i)
  if(ticket!==serial)return
- pic.style.objectFit=demo&&i===0?'cover':prefs.fit||'contain'
- pic.src=src;pic.title=photos[i].name;draw()
+ pic.style.objectFit=prefs.fit||'contain'
+ if(!src)notice("Original nicht erreichbar. Ordner oder NAS prüfen.");pic.src=src||photos[i].thumb;pic.title=photos[i].name;draw()
 }
 function draw(){
  let item=photos[current];el('marks').replaceChildren();if(!item)return
- let {w,h,faces}=item,s=((demo&&current===0)||prefs.fit==='cover'?Math.max:Math.min)(pic.width/w,pic.height/h)
+ let {w,h,faces}=item,s=(prefs.fit==='cover'?Math.max:Math.min)(pic.width/w,pic.height/h)
  for(let [g,x,y,a,b] of faces){
  if(!prefs.small&&faces.length>1&&Math.min(a,b)<36)continue
  let box=make('div',el('marks'));box.className='box'
@@ -103,16 +152,15 @@ function draw(){
  }}
 function step(n){select(galleryOn?order[order.indexOf(current)+n]:current+n)}
 function accept(){if(current<0)return;strip.children[current].classList.add('confirmed');if(current+1<photos.length)step(1);else notice('Auswahl bestätigt')}
-function resetScan(){grid.replaceChildren();order=[];gridDirty=true;serial++;selected.clear();photos=[];names={};current=-1;demo=false;strip.replaceChildren();pic.removeAttribute('src');el('marks').replaceChildren();el('tools').hidden=true;el('status').textContent='Scan läuft …'}
+function resetScan(){grid.replaceChildren();order=[];gridDirty=true;serial++;selected.clear();photos=[];names={};current=-1;strip.replaceChildren();pic.removeAttribute('src');el('marks').replaceChildren();el('tools').hidden=true;el('status').textContent='Scan läuft …';loading=true;openLibrary()}
 async function scan(repeat){
- if(busy)return control('stop')
- busy=true;el('open').textContent='Stopp'
- try{let msg=await api.scan(repeat);if(msg){if(galleryOn)renderGrid();el('status').textContent=msg;notice(msg)}}finally{busy=false;openButton()}
+ if(busy){if(!setup)return control('stop');return}
+ home(true)
 }
-function openButton(){el('open').innerHTML=icon('folder')+'Ordner scannen'}
+function openButton(){el('open').innerHTML=icon('folder')+'Einrichtung'}
 async function destination(){let d=await api.destination();if(d){el('path').textContent=d;el('path').title=d}}
 async function copyFiles(){
- if(demo)return notice('Zuerst einen eigenen Fotoordner scannen.')
+
  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
  if(!el('path').title)await destination()
  if(!el('path').title)return
@@ -123,14 +171,15 @@ async function copyFiles(){
 function dialog(title,menu=false){el('title').textContent=title;nav.hidden=!menu;nav.replaceChildren();panel.replaceChildren();el('modal').showModal()}
 function field(label,value){let row=make('label',panel,label),input=make('input',row);input.style.flex=1;input.value=value||'';return input}
 function action(label,fn){let b=make('button',panel,label);b.className='gold';b.onclick=fn;return b}
-function edit(focus){
+function edit(focus){if(busy)return notice("Bitte Scan abwarten.");
  let item=photos[current];if(!item)return
  dialog('Personen, Ort und Datum');make('p',panel,item.name+' · GPS: '+(item.gps||'–'))
  let fields=item.faces.map(([g])=>[g,field('Person '+(g+1),names[g])])
  let loc=field('Ort',item.city),dt=field('Datum',item.day);dt.placeholder='TT.MM.JJJJ'
  make('p',panel,'Geänderte Orts- und Datumsfelder gelten für '+selected.size+' Fotos. Namen gelten für die gesamte Gruppe.')
  action('Übernehmen',()=>{let c=loc.value!==item.city,t=dt.value!==item.day;for(let i of selected){if(c)photos[i].city=loc.value.trim();if(t)photos[i].day=dt.value.trim()}
- for(let [g,input] of fields)names[g]=input.value.trim();draw();el('modal').close()})
+ for(let [g,input] of fields)names[g]=input.value.trim()
+ api.annotate(names,[...selected].map(i=>[i,photos[i].city,photos[i].day]));gridDirty=true;if(galleryOn)renderGrid();draw();el('modal').close()})
  fields.find(([g])=>g===focus)?.[1].focus()
 }
 function savePrefs(){prefs.mode=el('mode').selectedIndex;el('section').innerHTML=icon('photo')+'Foto-Sortierung ('+['Ort und Datum','Person und Ort','Personen'][prefs.mode]+')';if(api)api.preferences(prefs.auto,prefs.small,prefs.mode,prefs.size,prefs.adaptive,prefs.fit)}
@@ -149,18 +198,9 @@ function settings(tab=2){
  }})
  nav.children[tab].click()
 }
-async function start(){
- api=window.pywebview.api;prefs={size:210,adaptive:true,fit:'contain',...await api.init()};el('mode').selectedIndex=prefs.mode;savePrefs();openButton()
- let source=new Image();source.src=sheet;await source.decode()
- names={0:'Martin Weber',1:'Lisa Hoffmann'}
- for(let i=0;i<9;i++){
- let cv=document.createElement('canvas');cv.width=508;cv.height=337;cv.getContext('2d').drawImage(source,i%3*512+2,Math.floor(i/3)*341+2,508,337,0,0,508,337)
- addPhoto({name:'Beispiel '+(i+1),src:i?cv.toDataURL():welcome,w:1942,h:809,faces:i?[]:[[0,630,78,326,380],[1,970,230,282,312]],city:'',day:''})}
- await pic.decode();layoutPhotos();document.body.dataset.ready='yes'
-}
 window.addEventListener('pywebviewready',start,{once:true});window.onresize=draw
 strip.onwheel=e=>{if(!e.ctrlKey)strip.scrollLeft+=e.deltaY}
-document.onkeydown=e=>{if(el('modal').open)return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.key==='F11'){e.preventDefault();control('full')}if(e.ctrlKey&&e.key==='o'){e.preventDefault();scan(false)}if(e.ctrlKey&&e.key==='e'){e.preventDefault();edit()}}
+document.onkeydown=e=>{if(e.key==='F11'){e.preventDefault();control('full');return}if(setup||el('modal').open||e.target.matches('input,select'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.ctrlKey&&e.key==='o'){e.preventDefault();scan(false)}if(e.ctrlKey&&e.key==='e'){e.preventDefault();edit()}}
 const grid=el('grid'),gallery=el('gallery'),menu=el('menu')
 let galleryOn=false,order=[],gridDirty=true
 function layoutPhotos(){
@@ -181,10 +221,10 @@ function layoutPhotos(){
  document.body.style.gridTemplateRows='clamp(52px,6.6vh,80px) 1fr '+Math.round(Math.min(innerHeight*.23,Math.max(76,actual*.64+22)))+'px clamp(70px,10vh,108px)'
  refreshFit()
 }
-function refreshFit(){pic.style.objectFit=demo&&current===0?'cover':prefs.fit||'contain';draw()}
+function refreshFit(){pic.style.objectFit=prefs.fit||'contain';draw()}
 function markSelection(){
- for(let b of grid.children)b.classList.toggle('picked',selected.has(+b.dataset.i))
- el('total').textContent=photos.length+' Bilder · '+selected.size+' ausgewählt'
+ for(let b of grid.querySelectorAll("[data-i]"))b.classList.toggle('picked',selected.has(+b.dataset.i))
+ el('total').textContent=order.length+' Fotos · '+selected.size+' gewählt'
 }
 function tile(i){
  let b=make('button',grid);b.dataset.i=i
@@ -198,21 +238,12 @@ function tile(i){
  }
  b.ondblclick=()=>toggleGallery(false)
 }
-function renderGrid(){
- order=photos.map((_,i)=>i)
- let key=el('sort').value
- if(key==='name')order.sort((a,b)=>photos[a].name.localeCompare(photos[b].name,'de',{numeric:true}))
- if(key==='date'){
-  let day=i=>photos[i].day.split('.').reverse().join('')
-  order.sort((a,b)=>day(b).localeCompare(day(a)))
- }
- grid.replaceChildren()
- order.forEach(tile);gridDirty=false;markSelection();layoutPhotos()
-}
 function toggleGallery(value=!galleryOn){
+ if(setup)return
+ if(!value&&current<0){if(!order.length)return notice('Öffne zuerst eine Gruppe.');current=order[0]}
  galleryOn=value
  gallery.hidden=!value;document.querySelector('main').hidden=value;el('film').hidden=value
- el('switch').innerHTML=icon('photo')+(value?'Einzelbild':'Galerie')
+ el('switch').innerHTML=icon('photo')+(value?'Einzelbild':'Fotothek')
  if(value){
   if(gridDirty)renderGrid()
   markSelection()
@@ -226,15 +257,16 @@ function changeSize(value,save=true){
  if(save)savePrefs()
 }
 function selectAll(){
- selected=new Set(photos.map((_,i)=>i));for(let b of strip.children)b.classList.add('picked')
+ selected=new Set(galleryOn?order:photos.map((_,i)=>i));if(current<0&&selected.size)current=selected.values().next().value
+ Array.from(strip.children).forEach((b,i)=>b.classList.toggle('picked',selected.has(i)))
  markSelection();notice(selected.size+' ausgewählt')
 }
 function showMenu(e){
- if(el('modal').open||e.target.closest('input,select'))return
+ if(setup||el('modal').open||e.target.closest('input,select'))return
  e.preventDefault()
  let target=e.target.closest('#strip button,#grid button')
  if(target){
-  let i=target.parentNode===grid?Number(target.dataset.i):[...strip.children].indexOf(target)
+  if(target.parentNode===grid&&!target.dataset.i)return;let i=target.parentNode===grid?Number(target.dataset.i):[...strip.children].indexOf(target)
   select(i,{keep:selected.has(i)})
  }
  menu.replaceChildren()
@@ -245,7 +277,7 @@ function showMenu(e){
   item(galleryOn?'Foto anzeigen':'Galerie öffnen','G',()=>toggleGallery())
   item('Namen, Ort und Datum','Strg+E',()=>edit())
   item('Bildinformationen','I',information)
-  if(!demo){
+  {
    item('Im Explorer zeigen','',()=>api.file_info(current,true))
    item('Dateipfad kopieren','',async()=>{let file=await api.file_info(current,false);let input=make('textarea',document.body);input.value=file.path;input.select();let ok=document.execCommand('copy');input.remove();notice(ok?'Pfad kopiert':'Kopieren fehlgeschlagen')})
    item('Auswahl kopieren …','',copyFiles)
@@ -267,7 +299,7 @@ async function information(){
  let p=photos[current];if(!p)return
  dialog('Bildinformationen')
  make('b',panel,p.name)
- if(!demo){let f=await api.file_info(current,false);make('p',panel,f.path);make('p',panel,(f.size/1048576).toFixed(2)+' MB')}
+ {let f=await api.file_info(current,false);make('p',panel,f.path);make('p',panel,(f.size/1048576).toFixed(2)+' MB')}
  for(let info of ['Aufnahmedatum: '+(p.day||'–'),'Ort: '+(p.city||'–'),'GPS: '+(p.gps||'–'),'Gesichter: '+p.faces.length])make('p',panel,info)
 }
 function appearance(){
@@ -297,10 +329,10 @@ document.addEventListener('scroll',e=>{
 },true)
 window.addEventListener('resize',()=>{menu.hidden=true;layoutPhotos()})
 document.addEventListener('wheel',e=>{
- if(e.ctrlKey&&!el('modal').open){e.preventDefault();changeSize(prefs.size+(e.deltaY>0?-10:10))}
+ if(!setup&&e.ctrlKey&&!el('modal').open){e.preventDefault();changeSize(prefs.size+(e.deltaY>0?-10:10))}
 },{passive:false})
 document.addEventListener('keydown',e=>{
- if(el('modal').open)return
+ if(setup||el('modal').open||e.target.matches('input,select'))return
  if(e.key==='Escape'){if(!menu.hidden)menu.hidden=true;else if(galleryOn)toggleGallery(false)}
  if(e.ctrlKey&&e.key==='a'){e.preventDefault();selectAll()}
  if(e.ctrlKey&&['+','=','-'].includes(e.key)){e.preventDefault();changeSize(prefs.size+(e.key==='-'?-20:20))}
@@ -331,10 +363,137 @@ for(let dir of ['n','s','e','w','ne','nw','se','sw']){
   edge.onlostpointercapture=()=>edge.onpointermove=null
  }
 }
+let setup=true,source='',dest='',section='Fotos',album=null,loading=false
+function home(value){
+ setup=value;document.body.classList.toggle('setup',value);el('home').hidden=!value
+ if(value){
+  source=prefs.source||'';dest=el('path').title||prefs.dest||''
+  el('recursive').checked=prefs.recursive!==false;el('recognize').checked=prefs.recognize!==false
+  el('sortMode').selectedIndex=prefs.mode
+  el('backHome').hidden=!prefs.source
+  el('intro').querySelector('small').textContent=prefs.source?'ORDNER UND SCAN':'ERSTE SCHRITTE'
+  updateFolders()
+ }else toggleGallery(true)
+}
+function updateFolders(){
+ for(let [key,value] of [['source',source],['dest',dest]]){
+  el(key).textContent=value||(key==='source'?'Ordner auswählen':'Später auswählen');el(key).title=value
+ }
+ el('launch').disabled=!source||busy
+ el('launch').firstChild.textContent=prefs.source?'Neu scannen ':'Fotothek erstellen '
+}
+async function pick(key){
+ const chosen=await api.choose_folder()
+ if(!chosen)return
+ if(key==='source')source=chosen;else dest=chosen
+ updateFolders()
+}
+function switchSection(name){
+ section=name;album=null;el('find').value='';gridDirty=true
+ for(let b of el('rail').querySelectorAll('[data-section]'))b.classList.toggle('active',b.dataset.section===name)
+ renderGrid()
+}
+function openLibrary(){
+ home(false);el('path').title=dest;el('path').textContent=dest||'Noch kein Zielordner'
+ switchSection('Fotos')
+}
+async function beginScan(){
+ if(busy||!source)return
+ if(photos.length&&!confirm('Aktuelle Fotothek mit Namen und Ortsangaben durch einen neuen Scan ersetzen? Die Originalfotos bleiben erhalten.'))return
+ busy=true;el('launch').disabled=true;el('open').textContent='Stopp'
+ try{
+  el('mode').selectedIndex=el('sortMode').selectedIndex;savePrefs()
+  let rec=el('recursive').checked,faces=el('recognize').checked
+  let msg=await api.scan(source,dest,rec,faces)
+  if(setup){notice(msg);return}
+  Object.assign(prefs,{source,dest,recursive:rec,recognize:faces})
+  notice(msg)
+ }finally{
+  busy=false;loading=false;openButton();updateFolders()
+  if(!setup){el('status').textContent=photos.length+' Fotos';renderGrid()}
+ }
+}
+async function start(){
+ api=window.pywebview.api;prefs={size:210,adaptive:true,fit:'contain',...await api.init()}
+ el('mode').selectedIndex=prefs.mode;savePrefs();openButton()
+ for(let [name,sym] of [['Fotos','photo'],['Personen','people'],['Orte','pin'],['Ordner','folder']]){
+  let b=make('button',el('rail'),name);b.dataset.section=name;b.insertAdjacentHTML('afterbegin',icon(sym));b.onclick=()=>switchSection(name)
+ }
+ let other=make('button',el('rail'),'Einrichtung');other.insertAdjacentHTML('afterbegin',icon('gear'));other.onclick=()=>scan(false)
+ home(true)
+ if(prefs.source){
+  busy=true;loading=true;names=prefs.names||{};openLibrary()
+  el('status').textContent='Fotothek wird geladen …'
+  try{await api.restore_library()}finally{busy=false;loading=false;renderGrid();el('status').textContent=photos.length+' Fotos'}
+ }
+ document.body.dataset.ready='yes'
+}
+function groupsFor(p){
+ if(section==='Personen')return p.faces.map(f=>['p'+f[0],names[f[0]]||'Person '+(f[0]+1),f])
+ let k=section==='Orte'?p.city||'Ohne Ortsangabe':p.folder
+ return [[k,k]]
+}
+function albumTile(key,group){
+ let b=make('button',grid);b.className='album'
+ let item=photos[group.i],img=make('img',b);img.loading='lazy'
+ if(group.face){
+  b.classList.add('face')
+  img.onload=()=>{
+   img.onload=null
+   let [,x,y,w,h]=group.face,scale=img.naturalWidth/item.w,r=Math.max(w,h)*1.32
+   let cv=document.createElement('canvas');cv.width=cv.height=172
+   cv.getContext('2d').drawImage(img,(x+w/2-r/2)*scale,(y+h/2-r/2)*scale,r*scale,r*scale,0,0,172,172)
+   img.src=cv.toDataURL()
+  }
+ }
+ img.src=item.thumb;make('span',b,group.name+' · '+group.n)
+ b.onclick=()=>{album=key;el('find').value='';renderGrid()}
+}
+function renderGrid(){
+ if(!galleryOn)return
+ let query=el('find').value.trim().toLocaleLowerCase('de')
+ order=photos.map((_,i)=>i).filter(i=>{
+  let p=photos[i]
+  return [p.name,p.folder,p.day,p.city,...p.faces.map(f=>names[f[0]]||'Person '+(f[0]+1))].join(' ').toLocaleLowerCase('de').includes(query)
+ })
+ grid.replaceChildren()
+ let buckets=new Map()
+ if(section!=='Fotos'){
+  if(album===null){
+   for(let i of order)for(let [key,name,face] of groupsFor(photos[i])){
+    if(!buckets.has(key))buckets.set(key,{name,face,i,n:0})
+    buckets.get(key).n++
+   }
+   make('h3',grid,section)
+   for(let [key,group] of buckets)albumTile(key,group)
+   if(!buckets.size)make('div',grid,loading?'Fotos werden eingelesen …':'Keine Treffer').className='empty'
+   order=[];selected.clear();current=-1
+   el('total').textContent=buckets.size+' Gruppen'
+   gridDirty=false;layoutPhotos();return
+  }
+  order=order.filter(i=>groupsFor(photos[i]).some(g=>g[0]===album))
+  let back=make('button',grid,'‹  '+section+'   /   '+(section==='Personen'?names[album.slice(1)]||'Person '+(+album.slice(1)+1):album));back.className='crumb'
+  back.onclick=()=>switchSection(section)
+ }
+ const key=el('sort').value
+ if(key==='name')order.sort((a,b)=>photos[a].name.localeCompare(photos[b].name,'de',{numeric:true}))
+ if(key==='date'){
+  let day=i=>photos[i].day.split('.').reverse().join('')
+  order.sort((a,b)=>day(b).localeCompare(day(a)))
+ }
+ let last=null
+ for(let i of order){
+  let day=photos[i].day||'Ohne Aufnahmedatum'
+  if(key==='date'&&day!==last){make('h3',grid,day);last=day}
+  tile(i)
+ }
+ if(!order.length)make('div',grid,loading?'Fotos werden eingelesen …':photos.length?'Keine passenden Fotos':'Keine Fotos gefunden. Wähle einen anderen Ordner.').className='empty'
+ let visible=new Set(order)
+ selected=new Set([...selected].filter(i=>visible.has(i)))
+ if(!visible.has(current))current=selected.values().next().value??-1
+ gridDirty=false;markSelection();layoutPhotos()
+}
 function studioCheck(){
- toggleGallery(true)
- const result=grid.children.length===9&&grid.clientWidth>0
- toggleGallery(false)
- return result
+ return setup && !el('home').hidden && !photos.length && el('launch').disabled && el('source').offsetWidth>0
 }
 </script></body></html>
