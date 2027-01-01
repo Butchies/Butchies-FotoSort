@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.3.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.4.0 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -28,7 +28,7 @@ Dauerhafte Profile, Unsicherheitsprüfung, OCR, Sehenswürdigkeiten, Tagesabglei
 GPS-Ergänzung, RAW-Metadaten, vollständige Einstellungen, Duplikatvergleich nach Inhalt,
 individuelles Installerdesign und Windows-Abnahme. Webzugriff ist später geplant.
 
-## Fotostudio 0.3.0
+## Fotostudio 0.4.0
 Die neun KI-generierten Beispielbilder zeigen den Einstieg und werden beim Scan entfernt.
 Mit Strg+O einen eigenen Ordner öffnen. Gesichtsrahmen anklicken oder Strg+E drücken.
 Kleine Gesichter unter 36 Pixeln in der Analyseansicht sind bei mehreren Treffern standardmäßig ausgeblendet und im Dialog verfügbar.
@@ -43,3 +43,8 @@ Bei aktiviertem Schalter werden beim Start die neuesten stabilen Releases dieses
 Beim Beenden wird das neue Setup nach Größen- und SHA-256-Prüfung gestartet. Der Hash stammt aus der GitHub-API. Das Setup ist nicht Authenticode-signiert.
 Die automatische Veröffentlichung aus main setzt einen erfolgreichen Starttest der gebauten App voraus.
 Für neue Versionen AppVersion, OutputBaseFilename und updates.VERSION gemeinsam erhöhen.
+
+## 0.4.0 • Fenster und Galerie
+Das Fenster startet ohne Windows-Titelleiste im Normalmodus. Rahmen an einer Kante oder Ecke ziehen, Doppelklick auf den Titel zum Maximieren oder Wiederherstellen. F11 wechselt ins Vollbild.
+G wechselt zur Galerie, ein Doppelklick öffnet das Foto. Strg und Umschalt erweitern die Auswahl, Strg+A markiert alle Bilder. I öffnet Informationen. Rechtsklick bietet passende Aktionen, bei eigenen Fotos auch Explorer und Pfadkopie.
+Unter Einstellungen → Darstellung lässt sich die Bildbreite von 100 bis 360 Pixeln wählen. Mit automatischer Anpassung ist dies ein Richtwert für die Spalten. Strg+Mausrad oder Strg+Plus/Minus verändert die Größe. Die Wahl bleibt gespeichert. Das Füllen der Fläche beschneidet nur die Vorschau.

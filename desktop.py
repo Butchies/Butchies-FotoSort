@@ -2,7 +2,7 @@ from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
 import rawpy
 import pillow_heif
-import updates
+import updates, frame
 pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
 CONFIG=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'ButchiesFotoSort'/'preferences.json'
@@ -47,7 +47,7 @@ class Studio:
         self._update=threading.Lock()
         self._pending=None
         self._message='Noch nicht geprüft'
-        self._prefs=dict(auto=True,small=False,mode=0)
+        self._prefs=dict(auto=True,small=False,mode=0,size=210,adaptive=True,fit="contain")
         try:
             self._prefs.update(json.loads(CONFIG.read_text('utf8')))
         except (OSError,ValueError):
@@ -56,8 +56,9 @@ class Studio:
     def init(self):
         return dict(version=updates.VERSION,**self._prefs)
 
-    def preferences(self,auto,small,mode):
-        self._prefs=dict(auto=bool(auto),small=bool(small),mode=int(mode))
+    def preferences(self,auto,small,mode,size,adaptive,fit):
+        self._prefs=dict(auto=bool(auto),small=bool(small),mode=int(mode),size=max(100,min(360,int(size))),
+                         adaptive=bool(adaptive),fit="cover" if fit=="cover" else "contain")
         CONFIG.parent.mkdir(parents=True,exist_ok=True)
         CONFIG.write_text(json.dumps(self._prefs),'utf8')
 
@@ -76,6 +77,18 @@ class Studio:
     def status(self):
         return self._message
 
+    def geometry(self):
+        return None if frame.ismax(frame.hwnd) else frame.bounds()
+
+    def resize(self,x,y,width,height):
+        frame.resize(x,y,width,height)
+
+    def file_info(self,index,reveal=False):
+        p=self._files[index][0]
+        if reveal:
+            subprocess.Popen([str(Path(os.environ['SystemRoot'])/'explorer.exe'),'/select,',str(p)])
+        return dict(path=str(p),size=p.stat().st_size)
+
     def control(self,action):
         if action=='close':
             if not self._busy.locked():
@@ -86,6 +99,13 @@ class Studio:
         if action=='min':
             window.minimize()
         if action=='max':
+            if window.native.is_fullscreen:
+                window.toggle_fullscreen()
+            elif frame.ismax(frame.hwnd):
+                window.restore()
+            else:
+                window.maximize()
+        if action=='full':
             window.toggle_fullscreen()
         if action=='stop':
             self._stop.set()
@@ -123,7 +143,7 @@ class Studio:
                     faces=[[g,*box] for g,box,score in ai.scan(im)]
                     day,gps=metadata(p)
                     row=dict(name=p.name,day=day,gps=gps,city='',faces=faces,w=im.width,h=im.height)
-                    im.thumbnail((180,112))
+                    im.thumbnail((360,265))
                     row['thumb']=jpg(im)
                 except Exception:
                     errors+=1
@@ -191,13 +211,20 @@ if __name__=='__main__':
     for key in ['strip','welcome']:
         html=html.replace('@'+key+'@','data:image/jpeg;base64,'+base64.b64encode((BASE/'assets'/(key+'.jpg')).read_bytes()).decode())
     window=webview.create_window(NAME,html=html,js_api=api,frameless=True,easy_drag=False,
-        width=1240,height=780,min_size=(920,540),background_color='#151516',maximized=True)
+        width=1240,height=780,min_size=(920,540),background_color='#151516',maximized=False)
     def loaded():
+        frame.attach(window)
         if smoke:
             import time
             for _ in range(60):
                 if window.evaluate_js('document.body.dataset.ready==="yes" && navigator.userAgent.includes("Edg/")'):
-                    Path('smoke.ok').write_text('WebView2 '+updates.VERSION)
+                    if not frame.verify():
+                        Path('smoke-error.txt').write_text('Window region test failed')
+                        break
+                    if not window.evaluate_js('studioCheck()'):
+                        Path('smoke-error.txt').write_text('Gallery test failed')
+                        break
+                    Path('smoke.ok').write_text('WebView2 / rounded frame / gallery '+updates.VERSION)
                     break
                 time.sleep(.25)
             window.destroy()

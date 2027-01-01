@@ -27,3 +27,19 @@ class TestStudio(unittest.TestCase):
         self.assertRaises(ValueError,updates.candidate,release)
         for tag in ['v0.1.0','v'+updates.VERSION,'v4.0.0-rc']:
             self.assertIsNone(updates.candidate(dict(tag_name=tag)))
+
+    def test_gallery_preferences(self):
+        import desktop
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            config=desktop.Path(d)/'preferences.json'
+            with patch.object(desktop,'CONFIG',config):
+                config.write_text('{"auto":false,"small":true,"mode":2}')
+                studio=Studio()
+                self.assertTrue(studio.init()['adaptive'])
+                self.assertFalse(studio.init()['auto'])
+                studio.preferences(False,True,2,310,False,'cover')
+                self.assertEqual(Studio().init()['size'],310)
+                self.assertEqual(Studio().init()['fit'],'cover')
+                self.assertFalse(Studio().init()['adaptive'])
