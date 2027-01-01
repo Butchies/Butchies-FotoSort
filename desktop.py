@@ -1,6 +1,7 @@
 from contextlib import contextmanager, closing
 from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
+import connections
 import nasimport
 from nasimport import linked
 import rawpy
@@ -125,6 +126,7 @@ def password_hash(password,salt):
 
 class Studio:
     def __init__(self):
+        self._google=connections.Google(CONFIG.parent/"Google")
         self._files=[]
         self._root=self._dest=None
         self._busy=threading.Lock()
@@ -228,6 +230,88 @@ class Studio:
                 if number%50==0:
                     window.evaluate_js(f"el('status').textContent='Abgleich {number+1} / {len(rows)}'")
             return dict(photos=changed,missing=missing,stopped=self._stop.is_set())
+        finally:
+            self._busy.release()
+
+    def google_status(self):
+        return self._google.status()
+
+    def google_action(self,action,ids=None):
+        import webbrowser
+        g=self._google
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            self._stop.clear()
+            if action=='console':
+                webbrowser.open('https://console.cloud.google.com/auth/clients')
+                return {}
+            if action=='setup':
+                if g.status()['connected']:
+                    raise connections.Problem('Bitte zuerst die Verbindung trennen.')
+                choice=window.create_file_dialog(webview.OPEN_DIALOG,allow_multiple=False,file_types=('Google Desktop (*.json)',))
+                if not choice:
+                    return {}
+                g.save('client',connections.client_config(choice[0]))
+                return dict(message='Desktop-Client eingerichtet.')
+            if action=='connect':
+                g.connect()
+                return dict(message='Google Fotos verbunden.')
+            if action=='disconnect':
+                if window.create_confirmation_dialog(NAME,'Google-Verbindung trennen und Zugriff widerrufen? Die Fotos bleiben erhalten.'):
+                    return dict(message=g.disconnect())
+                return {}
+            if action=='cancel':
+                g.cancel()
+                return dict(message='Auswahl verworfen.')
+            if action=='pick':
+                g.pick()
+                return dict(message='Fotos im Browser auswählen, bestätigen und hier abgleichen.')
+            if not self._root:
+                raise connections.Problem('Bitte zuerst eine Fotothek einrichten.')
+            root=checked_folder(str(self._root),'Hauptfotothek')
+            if root!=self._root or archived_path(root):
+                raise connections.Problem('Bitte die Hauptfotothek prüfen.')
+            with self._db() as db:
+                cfg=self._state(db,'nasImport',None)
+                if cfg and (root!=Path(cfg['dest']) or (root/'.butchies-fotosort-id').read_text('ascii')!=cfg['token']):
+                    raise connections.Problem('NAS-Kennung stimmt nicht überein.')
+            if action=='compare':
+                return g.compare(root,walk_files,preview,self._stop)
+            if action=='copy':
+                if not window.create_confirmation_dialog(NAME,f'{len(g.pending)} neue Fotos nach {root} kopieren? Google-Originale bleiben erhalten.'):
+                    return {}
+                with self._db() as db:
+                    db.execute('CREATE TABLE IF NOT EXISTS intake(path TEXT PRIMARY KEY,city TEXT,day TEXT)')
+                count=g.copy(root,metadata,self._stop)
+                result=self._scan(str(root),str(self._dest or ''),True,True,True)
+                return dict(message=f'{count} kopiert · {result}',reload=True)
+            if action=='upload':
+                paths=[]
+                with self._db() as db:
+                    private=self._state(db,'muted',[])+(self._hidden(db)['names'] if not self._unlocked else [])
+                    names=self._state(db,'names',{})
+                    for i in dict.fromkeys(ids or []):
+                        path=self._files[i][0]
+                        item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(i,)).fetchone()[0])
+                        if (item.get('deleted') or archived_path(path) or path.resolve(strict=True)!=path
+                            or any(names.get(str(f[0]),'').strip().lower() in private for f in item['faces'])):
+                            raise connections.Problem('Auswahl nicht verfügbar.')
+                        paths.append(path)
+                if paths and window.create_confirmation_dialog(NAME,
+                        f'{len(paths)} ausgewählte Dateien einschließlich eingebetteter GPS-Daten an das verbundene Google-Konto senden?\n'
+                        +'\n'.join(p.name for p in paths[:8])+'\nEs werden keine vorhandenen Fotos überschrieben.'):
+                    return dict(message=g.upload(paths))
+                return {}
+            return dict(error='Unbekannte Aktion.')
+        except connections.Problem as exc:
+            return dict(error=str(exc))
+        except InterruptedError:
+            return dict(error='Abgebrochen.')
+        except Exception:
+            if action=='setup':
+                return dict(error='Bitte die heruntergeladene JSON-Datei eines Google-Desktopclients wählen.')
+            return dict(error='Vorgang fehlgeschlagen. Verbindung, Freigabe und Google-Anmeldung prüfen. Bereits übertragene Fotos bleiben erhalten.')
         finally:
             self._busy.release()
 
@@ -1632,12 +1716,18 @@ if __name__=='__main__':
                         Path('smoke-error.txt').write_text('Gallery test failed')
                         break
                     try:
+                        import tempfile
+                        with tempfile.TemporaryDirectory() as test:
+                            account=connections.Google(Path(test))
+                            account.save('client',{'test':True})
+                            assert account.read('client')['test']
+                        assert window.evaluate_js("settings(6);nav.children[6].textContent.includes('Verbindungen')")
                         from PIL import ImageDraw, ImageFont
                         sign=Image.new('RGB',(900,300),(240,200,0))
                         ImageDraw.Draw(sign).text((60,70),'Weimar',font=ImageFont.load_default(size=110),fill='black')
                         assert offline.Signs().find(sign)[0]=='Weimar'
                     except Exception as exc:
-                        Path('smoke-error.txt').write_text('Offline OCR test failed: '+repr(exc))
+                        Path('smoke-error.txt').write_text('Connections / offline OCR test failed: '+repr(exc))
                         break
                     Path('smoke.ok').write_text('WebView2 / rounded frame / gallery '+updates.VERSION)
                     break
@@ -1647,6 +1737,7 @@ if __name__=='__main__':
             threading.Thread(target=api.check,daemon=True).start()
     window.events.loaded+=loaded
     webview.start(gui='edgechromium')
+    api._google.clear()
     if api._pending and api._prefs['auto'] and not smoke:
         path,digest=api._pending
         if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==digest:

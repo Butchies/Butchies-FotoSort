@@ -1,5 +1,14 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.11.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.12.0 · Zielversion 1.0.0
+
+## 0.12.0 · Einstellungen → Verbindungen
+
+1. Im eigenen [Google Cloud Projekt](https://console.cloud.google.com/auth/clients) die [Photos Picker API](https://console.cloud.google.com/apis/library/photospicker.googleapis.com) und die [Photos Library API](https://console.cloud.google.com/apis/library/photoslibrary.googleapis.com) aktivieren. OAuth-Zustimmungsbildschirm einrichten, bei Testbetrieb das eigene Google-Konto als Testnutzer hinzufügen.
+2. OAuth-Client vom Typ **Desktop-App** erstellen, JSON herunterladen. Unter **Verbindungen → Desktop-JSON auswählen** lokal einlesen. Diese Datei niemals auf GitHub hochladen. **Mit Google verbinden** öffnet den Systembrowser. Beide Berechtigungen bestätigen. Der Rückruf erfolgt über 127.0.0.1. FotoSort speichert die Clientdaten und Anmeldetoken mit Windows-DPAPI im aktuellen Benutzerprofil. „Verbindung trennen“ versucht die Freigabe zu widerrufen und entfernt das lokale Token. Die Clientkonfiguration bleibt für erneute Anmeldung.
+3. **Fotos bei Google auswählen** öffnen, im Browser abschließen und **Auswahl abgleichen** drücken. FotoSort lädt die ausgewählten unterstützten Fotos temporär herunter und vergleicht SHA-256 mit der Hauptfotothek. Videos werden übersprungen. Nur neue Dateien nach Bestätigung importieren oder Auswahl verwerfen. Nach erfolgreichem Import, Verwerfen oder regulärem Beenden werden temporäre Dateien entfernt. Google kann Standortdaten entfernen, identische Motive können verschiedene Dateiwerte haben.
+4. Zum Hochladen Bilder in der Galerie auswählen und **Verbindungen** öffnen. Nach Bestätigung werden die gespeicherten Dateien mit eingebetteten Metadaten hochgeladen. Reine Katalogeinträge wie Personennamen werden nicht in die Dateien geschrieben. Bearbeitung und Papierkorb betreffen die lokale oder NAS-Fotothek. Zum Löschen bei Google separat „Google Fotos öffnen“ verwenden.
+
+Kein automatischer Vollzugriff auf die Cloud und kein Überschreiben fremder Google-Originale. Die Verbindung verwendet die [Auswahl- und Upload-Berechtigungen](https://developers.google.com/photos/overview/authorization). Der Takeout-Vergleich bleibt auch ohne Anmeldung verfügbar.
 
 ## Automatischer NAS-Import
 Unter **Scan & Ordner** einen separaten Eingang und die NAS-Freigabe angeben. „NAS-Import bei jedem Start“ aktivieren, Unterordner und Sortierung wählen und einmal bestätigen. Bei bestehenden Installationen ist die Funktion zunächst aus. „Deaktivieren“ beendet den Startimport.
