@@ -741,8 +741,12 @@ class Studio:
             # Gleicher Name = gleiche Person
             return self._merge(db,dict(names))
 
-    def preferences(self,auto,small,mode,size,adaptive,fit,online=False):
-        self._prefs=dict(online=bool(online),auto=bool(auto),small=bool(small),mode=int(mode),size=max(100,min(360,int(size))),
+    def preferences(self,auto,small,mode,size,adaptive,fit,online=False,startPage=2,blocks=None,off=None,gridStyle=''):
+        if not isinstance(blocks,list) or sorted(blocks)!=list(range(6)):
+            blocks=list(range(6))
+        off=[i for i in blocks if i in (off or [])][:5]
+        self._prefs=dict(startPage=startPage if startPage in range(4) else 2,blocks=blocks,off=off,
+                         gridStyle=gridStyle if gridStyle in ('list','square') else '',online=bool(online),auto=bool(auto),small=bool(small),mode=int(mode),size=max(100,min(360,int(size))),
                          adaptive=bool(adaptive),fit="cover" if fit=="cover" else "contain")
         CONFIG.parent.mkdir(parents=True,exist_ok=True)
         CONFIG.write_text(json.dumps(self._prefs),'utf8')

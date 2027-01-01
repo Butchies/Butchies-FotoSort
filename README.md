@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.9.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.10.0 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -86,3 +86,6 @@ Zuerst werden alle Gesichter aller Fotos gespeichert, danach gemeinsam zu Person
 - Suche z. B. nach „Anna Jena 2025“ in beliebiger Reihenfolge. Alle Begriffe müssen in den Bilddaten vorkommen.
 - Bei ähnlich starken Treffern für zwei Namen bleibt die Zuordnung offen. Schwächere Gesichter erhalten keinen Ersatznamen, wenn der beste Treffer im Bild bereits vergeben ist.
 - Ortsvorschläge berücksichtigen auch den direkten Ordnernamen. Ohne nahe Referenz innerhalb von drei Stunden genügen mindestens drei übereinstimmende Aufnahmen desselben Tages. Bei widersprüchlichen Quellen entfällt der Vorschlag. Neue Vorschläge übernehmen keine Koordinaten eines anderen Fotos. Das Schreiben von GPS bleibt ein eigener Schritt.
+
+## 0.10.0 • Startseite wählen
+Nach Einrichtung des ersten Fotoordners öffnet sich die persönliche Startseite. Links lässt sich jederzeit zwischen Erinnerungen, klassischer Galerie, persönlicher Übersicht und freier Anordnung wechseln. Unter Darstellung lassen sich die sechs Bereiche einzeln verschieben oder ausblenden. Die Auswahl wird lokal gespeichert. Monatsalben und Tage basieren auf dem hinterlegten Aufnahmedatum, Erinnerungen öffnen alle sichtbaren Bilder desselben Tages. Die Ansicht Fotos zeigt die vollständige normale Galerie. Ein erneuter Scan ist für das Layout nicht erforderlich.

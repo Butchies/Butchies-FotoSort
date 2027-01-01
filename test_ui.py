@@ -64,6 +64,19 @@ class TestStudio(unittest.TestCase):
                 self.assertEqual(Studio().init()['fit'],'cover')
                 self.assertFalse(Studio().init()['adaptive'])
 
+    def test_start_pages(self):
+        import desktop, tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d, patch.object(desktop,'CONFIG',desktop.Path(d)/'preferences.json'):
+            for mode in range(4):
+                Studio().preferences(True,False,1,190,True,'contain',False,mode,[4,1,3,2,0,5],[2,3],'square')
+                saved=Studio().init()
+                self.assertEqual(saved['startPage'],mode)
+                self.assertEqual(saved['blocks'],[4,1,3,2,0,5])
+                self.assertEqual(saved['off'],[2,3])
+                self.assertEqual(saved['gridStyle'],'square')
+                self.assertFalse(saved['online'])
+
     def test_incremental(self):
         import desktop,tempfile
         from unittest.mock import patch,Mock
