@@ -113,6 +113,7 @@ class Studio:
         self._update=threading.Lock()
         self._pending=None
         self._message='Noch nicht geprüft'
+        self._locating=threading.Lock()
         self._unlocked=False
         self._prefs=dict(auto=True,small=False,mode=0,size=210,adaptive=True,fit="contain")
         try:
@@ -130,6 +131,7 @@ class Studio:
             db.execute('CREATE TABLE IF NOT EXISTS face_refs(id INTEGER PRIMARY KEY,vector BLOB NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS face_samples(grp INTEGER NOT NULL,vector BLOB NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS face_ignored(vector BLOB NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS places(key TEXT PRIMARY KEY,name TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS face_covers(grp INTEGER PRIMARY KEY,quality REAL,image TEXT)')
             yield db
 
@@ -205,6 +207,54 @@ class Studio:
             if not old or quality>old[0]:
                 db.execute('INSERT OR REPLACE INTO face_covers VALUES (?,?,?)',(gid,quality,face_cover(im,box)))
         return [[gid,*box,quality] for gid,box,quality in detected]
+
+    def locate(self):
+        """Für Fotos ohne Ort den Namen aus den GPS-Daten holen. Handeinträge bleiben."""
+        if not self._locating.acquire(False):
+            return ''
+        try:
+            with self._db() as db:
+                rows=[(i,json.loads(d)) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')]
+                known=dict(db.execute('SELECT key,name FROM places'))
+            todo=[]
+            for idx,item in rows:
+                point=places.coordinates(item.get('gps'))
+                if point and not item.get('city') and not item.get('deleted'):
+                    todo.append((idx,point))
+            found=failures=0
+            for idx,(lat,lon) in todo:
+                key=f'{lat:.2f},{lon:.2f}'   # etwa 1 km: spart Anfragen
+                if key not in known:
+                    try:
+                        time.sleep(1.1)
+                        known[key]=places.lookup(lat,lon)
+                        failures=0
+                    except (OSError,ValueError) as exc:
+                        failures+=1
+                        if failures==3:
+                            return f'Orte konnten nicht abgefragt werden: {exc}'
+                        continue
+                name=known[key]
+                if not name:
+                    continue
+                if self._busy.locked():
+                    self._wait_idle()
+                with self._db() as db:
+                    db.execute('INSERT OR REPLACE INTO places VALUES (?,?)',(key,name))
+                    item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(idx,)).fetchone()[0])
+                    if item.get('city') or item.get('deleted'):
+                        continue
+                    item['city']=name
+                    db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
+                found+=1
+                window.evaluate_js(f'setCity({idx},{json.dumps(name)})')
+            return f'{found} Orte aus GPS ergänzt' if todo else ''
+        finally:
+            self._locating.release()
+
+    def _wait_idle(self):
+        while self._busy.locked():
+            time.sleep(.5)
 
     def covers(self):
         with self._db() as db:

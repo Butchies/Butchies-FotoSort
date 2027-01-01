@@ -123,6 +123,13 @@ function isShown(i){
  if(!p||p.deleted)return false
  return hidden.unlocked||!p.faces.some(f=>hidden.names.includes((names[f[0]]||'').trim().toLowerCase()))
 }
+function setCity(i,name){if(photos[i]&&!photos[i].city)photos[i].city=name}
+async function locatePlaces(){
+ const message=await api.locate()
+ if(!message)return
+ gridDirty=true;if(galleryOn&&!busy){const top=grid.scrollTop;renderGrid();grid.scrollTop=top}
+ notice(message)
+}
 async function refreshLibrary(){
  covers=await api.covers();hidden=await api.hidden()
  Array.from(strip.children).forEach((b,i)=>b.hidden=!isShown(i))
@@ -555,6 +562,7 @@ async function beginScan(){
  }finally{
   busy=false;loading=false;el("form").inert=false;openButton();updateFolders()
   await refreshLibrary()
+  if(!setup)locatePlaces()
   if(!setup){el('status').textContent=photos.length+' Fotos';renderGrid()}
  }
 }
@@ -573,6 +581,7 @@ async function start(){
   try{await api.restore_library()}finally{busy=false;loading=false;await refreshLibrary();el('status').textContent=photos.length+' Fotos'}
  }
  document.body.dataset.ready='yes'
+ if(prefs.source)locatePlaces()
 }
 function groupsFor(p){
  if(section==='Personen')return p.faces.map(f=>['p'+f[0],names[f[0]]||'Person '+(f[0]+1),f])

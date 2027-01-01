@@ -71,3 +71,4 @@ Wird nur `\\NAS` ohne Freigabe eingegeben, zeigt „Fotothek erstellen“ die vo
 ## 0.6.0 • Personenerkennung
 Pro Person werden bis zu 20 Ansichten gemerkt. Gleicher Name vereint Gruppen. „Doppelte Personen zusammenführen“ steht unter Einstellungen → Personen. Farblose Steingesichter werden übersprungen; andere Statuen markiert man im Namensdialog als „keine Person“.
 Rechtsklick auf Fotos: „Löschen“ verschiebt sie in `_FotoSort_Papierkorb` neben dem Original. Rechtsklick auf eine benannte Person: ausblenden mit Passwort (nur im Programm, kein Schutz der Dateien auf dem NAS). „Alle Personen neu erkennen“ behält vergebene Namen.
+Fotos mit GPS-Daten erhalten den Ortsnamen über OpenStreetMap (dafür werden die Koordinaten übertragen). Von Hand eingetragene Orte bleiben. Kartendaten © OpenStreetMap-Mitwirkende.
