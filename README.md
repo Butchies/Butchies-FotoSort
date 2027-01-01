@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.5.3 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.5.4 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -64,3 +64,6 @@ Unter Einrichtung die UNC-Adresse direkt in Fotoordner oder Zielordner eingeben,
 
 ## 0.5.3 • Netzlaufwerk
 Ein NAS, das Pfade nicht auflösen oder Dateizeiten nicht setzen kann, blockiert das Programm nicht mehr. Gesperrte Unterordner werden übersprungen und am Ende gezählt.
+
+## 0.5.4 • Freigabe wählen
+Wird nur `\\NAS` ohne Freigabe eingegeben, zeigt „Fotothek erstellen“ die vorhandenen Freigaben zur Auswahl.

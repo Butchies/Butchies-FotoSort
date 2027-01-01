@@ -50,6 +50,12 @@ class TestNetwork(unittest.TestCase):
     def test_unc(self):
         self.check('\\\\localhost\\'+SHARE)
 
+    def test_share_list(self):
+        found = desktop.Studio().shares(r'\\localhost')
+        self.assertIn('\\\\localhost\\'+SHARE, found['paths'])
+        self.assertIsNone(desktop.Studio().shares('\\\\localhost\\'+SHARE))
+        self.assertIsNone(desktop.Studio().shares(r'C:\Fotos'))
+
     def test_mapped_drive(self):
         self.assertTrue(run('net', 'use', DRIVE, '\\\\localhost\\'+SHARE))
         self.check(DRIVE)

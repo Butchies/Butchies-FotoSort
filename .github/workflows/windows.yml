@@ -12,7 +12,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pyinstaller
       - run: python prepare.py
-      - run: python -m unittest
+      - run: python -m unittest -v
       - run: python -m PyInstaller --windowed --onedir --name "Butchies FotoSort" --add-data "studio.html:." --collect-all webview --hidden-import=webview.platforms.edgechromium --hidden-import=webview.platforms.winforms --add-data "models:models" --collect-all rawpy --collect-all pillow_heif desktop.py
       - shell: pwsh
         run: |
@@ -48,4 +48,4 @@ jobs:
           file=$(find . -name 'Butchies-FotoSort-Setup-*-x64.exe' -print -quit)
           version=$(basename "$file" | sed -E 's/^Butchies-FotoSort-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64.exe$/v\1/')
           if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Netzlaufwerk- und NAS-Fehler beim Öffnen, Scannen und Kopieren behoben."
+          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Nur den NAS-Namen eingeben: Das Programm zeigt die Freigaben zur Auswahl."

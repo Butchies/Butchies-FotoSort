@@ -173,6 +173,17 @@ function folderInput(){
  source=cleanFolder(el('source').value);dest=cleanFolder(el('dest').value)
  el('launch').disabled=!source||busy
 }
+// Nur \\NAS ohne Freigabe: Freigaben anzeigen, Auswahl wird ins Feld übernommen.
+async function offerShares(value,use){
+ const result=await api.shares(value)
+ if(!result)return false
+ if(result.error){notice(result.error);return true}
+ dialog('Freigabe auswählen')
+ for(const path of result.paths){
+  const b=make('button',panel,path);b.onclick=()=>{el('modal').close();use(path)}
+ }
+ return true
+}
 async function setTarget(value,feedback){
  if(busy)return false
  let path=cleanFolder(value)
@@ -447,6 +458,8 @@ async function beginScan(){
 
  busy=true;el('form').inert=true;el('launch').firstChild.textContent='Verbindung prüfen … ';el('launch').disabled=true;el('open').textContent='Stopp'
  try{
+  if(await offerShares(source,p=>{source=p;updateFolders()}))return
+  if(dest&&await offerShares(dest,p=>{dest=p;updateFolders()}))return
   el('mode').selectedIndex=el('sortMode').selectedIndex;savePrefs()
   let rec=el('recursive').checked,faces=el('recognize').checked
   let msg=await api.scan(source,dest,rec,faces)

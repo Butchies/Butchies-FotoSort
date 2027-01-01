@@ -4,6 +4,7 @@ import os, sys, io, base64, json, threading, subprocess, hashlib
 import rawpy
 import pillow_heif
 import updates, frame
+from shares import server_only, list_shares
 pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
 CONFIG=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'ButchiesFotoSort'/'preferences.json'
@@ -121,6 +122,19 @@ class Studio:
         choice=window.create_file_dialog(webview.FOLDER_DIALOG)
         # Nicht auflösen: Das kann bei Netzlaufwerken fehlschlagen, geprüft wird später.
         return str(choice[0]) if choice else ''
+
+    def shares(self,value):
+        """Nur \\\\NAS eingegeben: Freigaben zur Auswahl liefern, sonst None."""
+        server=server_only(value)
+        if not server:
+            return None
+        try:
+            found=list_shares(server)
+        except OSError:
+            return dict(error=f'Freigaben von {server} nicht lesbar. Bitte \\\\{server} im Windows-Explorer öffnen und anmelden.')
+        if not found:
+            return dict(error=f'Auf {server} wurde keine Freigabe gefunden.')
+        return dict(paths=[f'\\\\{server}\\{name}' for name in found])
 
     def restore_library(self):
         if not self._busy.acquire(False):
