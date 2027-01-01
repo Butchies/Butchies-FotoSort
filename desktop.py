@@ -233,6 +233,92 @@ class Studio:
         finally:
             self._busy.release()
 
+    def camera_info(self):
+        app=Path(sys.executable).parent/'CameraTransfer'/'Camera Transfer.exe'
+        settings=CONFIG.parent.parent/'CameraWiFiTransfer'/'settings.json'
+        try:
+            path=json.loads(settings.read_text('utf8'))['destination']
+        except (OSError,ValueError,KeyError):
+            path=str(Path.home()/'Pictures'/'Camera Imports')
+        return dict(installed=app.is_file(),path=path)
+
+    def camera_open(self,action):
+        import webbrowser
+        urls={'alpha':'https://helpguide.sony.net/mig/Z001924411/DE/contents/TP0000381043.html',
+              'rx':'https://helpguide.sony.net/gbmig/44659696/v1/de/contents/06/02/08/08.html',
+              'support':'https://support.d-imaging.sony.co.jp/www/disoft/int/download/playmemories-home/win/de/index.html',
+              'project':'https://github.com/dykomenko/camera-wifi-transfer'}
+        if action in urls:
+            webbrowser.open(urls[action])
+        elif action=='wifi':
+            os.startfile('ms-settings:network-wifi')
+        elif action=='start':
+            app=Path(sys.executable).parent/'CameraTransfer'/'Camera Transfer.exe'
+            if not app.is_file():
+                return 'Camera Transfer ist nicht installiert.'
+            folder=CONFIG.parent.parent/'CameraWiFiTransfer'
+            folder.mkdir(parents=True,exist_ok=True)
+            file=folder/'settings.json'
+            if not file.exists() and not (folder.parent/'A6500WiFiCopy'/'settings.json').exists():
+                with file.open('x',encoding='utf8') as f:
+                    json.dump(dict(destination=self.camera_info()['path'],language='de',auto_start=False),f)
+            subprocess.Popen([str(app)],cwd=app.parent)
+        return ''
+
+    def camera_import(self,folder):
+        if not self._locating.acquire(False):
+            return dict(error='Bitte den Ortsabgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte laufenden Scan abwarten.')
+        try:
+            if not self._root:
+                return dict(error='Bitte zuerst eine Fotothek einrichten.')
+            src=checked_folder(folder,'Kamera-Empfang')
+            dst=checked_folder(str(self._root),'Hauptfotothek')
+            nasimport.check_roots(src,dst)
+            if dst!=self._root:
+                return dict(error='Die Hauptfotothek hat sich geändert.')
+            self._stop.clear()
+            with self._db() as db:
+                cfg=self._state(db,'nasImport',None)
+                if cfg and (dst!=Path(cfg['dest']) or (dst/'.butchies-fotosort-id').read_text('ascii')!=cfg['token']):
+                    return dict(error='NAS-Kennung stimmt nicht überein.')
+                if not window.create_confirmation_dialog(NAME,
+                        f'Alle neuen Fotos aus {src} einschließlich Unterordnern nach {dst} kopieren? Der Kameraspeicher bleibt unverändert.'):
+                    return {}
+                db.execute('CREATE TABLE IF NOT EXISTS intake(path TEXT PRIMARY KEY,city TEXT,day TEXT)')
+                db.execute('CREATE TABLE IF NOT EXISTS camera_seen(root TEXT,path TEXT,stamp TEXT,PRIMARY KEY(root,path))')
+                def walk(parent,recursive,errors):
+                    for path in walk_files(parent,recursive,errors):
+                        if parent==src:
+                            if path.suffix.lower() not in FORMATS:
+                                continue
+                            key=(str(dst),str(path),str(nasimport.fingerprint(path)))
+                            if db.execute('SELECT 1 FROM camera_seen WHERE root=? AND path=? AND stamp=?',key).fetchone():
+                                continue
+                        yield path
+                def describe(path):
+                    preview(path)
+                    day,gps=metadata(path)
+                    point=places.coordinates(gps)
+                    city=db.execute('SELECT name FROM places WHERE key=?',(f'{point[0]:.2f},{point[1]:.2f}',)).fetchone() if point else None
+                    return city[0] if city else '',day
+                def record(path,out):
+                    db.execute('INSERT OR REPLACE INTO camera_seen VALUES (?,?,?)',
+                               (str(dst),str(path),str(nasimport.fingerprint(path))))
+                result=nasimport.run(db,src,dst,True,False,walk,describe,record,self._stop,
+                    lambda msg:window.evaluate_js("el('status').textContent="+json.dumps(msg)),copy_only=True)
+            if self._stop.is_set():
+                return dict(message='Gestoppt · '+result)
+            scan=self._scan(str(dst),str(self._dest or ''),True,True,True)
+            return dict(message=result+' · '+scan,reload=True)
+        except (ValueError,OSError) as exc:
+            return dict(error=str(exc))
+        finally:
+            self._busy.release()
+            self._locating.release()
+
     def google_status(self):
         return self._google.status()
 

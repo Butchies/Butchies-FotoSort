@@ -95,3 +95,15 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(app.hidden()['muted'],['anna'])
         app.mute_person(gid,False)
         self.assertFalse(app.hidden()['muted'])
+
+    def test_sony_copy_only(self):
+        self.app.scan(str(self.nas),'',True,False)
+        p=self.photo(self.src/'DCIM'/'DSC00123.JPG')
+        with patch.object(nasimport,'finish',side_effect=AssertionError('No deletion path')):
+            result=self.app.camera_import(str(self.src))
+            self.assertIn('1 übertragen',result['message'])
+            self.assertTrue(p.exists())
+            self.assertEqual(self.app._files[0][0].read_bytes(),p.read_bytes())
+            self.assertIn('0 übertragen',self.app.camera_import(str(self.src))['message'])
+            self.assertIn('error',self.app.camera_import(str(self.nas)))
+            self.assertTrue(p.exists())

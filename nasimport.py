@@ -121,7 +121,7 @@ def layout(root,src,nas,city,day,folder_mode):
     return (base/'RAW' if src.suffix.lower() in RAW else base)/src.name
 
 
-def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress):
+def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False):
     check_roots(root,nas)
     db.execute('CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,sha TEXT)')
     index={}
@@ -174,7 +174,15 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress):
                 index[sha]=dst
             if dst.resolve(strict=True)!=dst or not dst.is_relative_to(nas):
                 raise ValueError('NAS-Pfad geändert')
-            finish(p,dst,stamp,sha,stop,record)
+            if copy_only:
+                with locked(p) as (a,_),locked(dst) as (b,_):
+                    if fingerprint(p)!=stamp or digest(a,stop)!=sha or digest(b,stop)!=sha:
+                        raise ValueError('Übertragung läuft noch oder Kopie unvollständig')
+                    if not duplicate:
+                        db.execute('INSERT OR REPLACE INTO intake VALUES (?,?,?)',(str(dst),city,day))
+                    record(p,dst)
+            else:
+                finish(p,dst,stamp,sha,stop,record)
             duplicates+=int(duplicate)
             copied+=int(not duplicate)
         except Exception as e:

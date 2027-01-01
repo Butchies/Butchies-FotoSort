@@ -1,5 +1,12 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.12.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.12.1 · Zielversion 1.0.0
+
+## 0.12.1 · Sony-WLAN
+Unter **Einstellungen → Verbindungen → Sony** startet das mitinstallierte, getrennte Open-Source-Programm [Camera Transfer 0.5.5 beta](https://github.com/dykomenko/camera-wifi-transfer/tree/90751f2692fcd2b7c04d2f069f8b1e980af4197a). Quellcode, Lizenz GPL-3.0 und Drittanbieterhinweise liegen unter CameraTransfer im Programmordner. Der Windows-Build erstellt das Programm separat aus dem festgelegten Quellstand. Für einen eigenen Build das dortige scripts/build.ps1 ausführen und den Inhalt des Paketordners einschließlich source vor Inno Setup unter CameraTransfer ablegen.
+
+Die [α6000](https://helpguide.sony.net/mig/Z001924411/DE/contents/TP0000381043.html) und [RX100 II](https://helpguide.sony.net/gbmig/44659696/v1/de/contents/06/02/08/08.html) unterstützen „An Computer senden“. Mit diesen Modellen ist die offene Lösung experimentell. Kamera und PC ins gleiche Heimnetz bringen und jede Kamera gegebenenfalls einmal über USB koppeln. Den WLAN-Tab verwenden. Der separate Kartenmodus von Camera Transfer kann Dateien von einer Karte verschieben und ist für den WLAN-Import nicht erforderlich.
+
+JPEG und ARW im Heimnetzmodus empfangen. Sobald die Übertragung abgeschlossen ist, in FotoSort den Empfangspfad aktualisieren und **Neue Fotos übernehmen** wählen. Bereits geprüfte Pfade werden je Fotothek anhand des Dateistands übersprungen. Dieser Import kopiert, ohne Dateien zu löschen. Einen eigenen Empfangsordner außerhalb der Fotothek und außerhalb des automatisch geleerten NAS-Eingangs verwenden. Alternativ den Empfangsordner von PlayMemories Home wählen. Sony-Software wird nicht mitgeliefert.
 
 ## 0.12.0 · Einstellungen → Verbindungen
 

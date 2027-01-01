@@ -3,7 +3,32 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  camera:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: dykomenko/camera-wifi-transfer
+          ref: 90751f2692fcd2b7c04d2f069f8b1e980af4197a
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller pywebview==5.4
+      - shell: pwsh
+        run: |
+          ./scripts/build.ps1
+          $pkg = 'build-output/Camera-Transfer-0.5.5-beta'
+          if (!(Test-Path "$pkg/airmtp-backend.exe") -or !(Test-Path "$pkg/source/wifi_transfer.py")) { throw 'Incomplete camera distribution' }
+          $check = Start-Process -FilePath "$pkg/Camera Transfer.exe" -ArgumentList '--self-test' -PassThru
+          if (!$check.WaitForExit(90000) -or $check.ExitCode -ne 0) { throw 'Camera self-test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CameraTransfer
+          path: build-output/Camera-Transfer-0.5.5-beta/
+          if-no-files-found: error
   build:
+    needs: camera
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,6 +39,10 @@ jobs:
       - run: python prepare.py
       - run: python -m unittest -v
       - run: python -m PyInstaller --windowed --onedir --name "Butchies FotoSort" --add-data "studio.html:." --collect-all webview --copy-metadata google-auth --copy-metadata google-auth-oauthlib --hidden-import=win32crypt --hidden-import=webview.platforms.edgechromium --hidden-import=webview.platforms.winforms --add-data "models:models" --collect-all rawpy --collect-all pillow_heif --collect-all rapidocr --collect-all geonamescache --collect-all onnxruntime desktop.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: CameraTransfer
+          path: CameraTransfer
       - shell: pwsh
         run: |
           $process = Start-Process -FilePath '.\dist\Butchies FotoSort\Butchies FotoSort.exe' -ArgumentList '--smoke' -WorkingDirectory $PWD -PassThru
@@ -48,4 +77,4 @@ jobs:
           file=$(find . -name 'Butchies-FotoSort-Setup-*-x64.exe' -print -quit)
           version=$(basename "$file" | sed -E 's/^Butchies-FotoSort-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64.exe$/v\1/')
           if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Einstellungen → Verbindungen: Google Fotos mit Desktop-OAuth, Fotoauswahl, Abgleich, Import und bestätigtem Upload."
+          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Sony-WLAN über Camera Transfer mit Quellcode, Kopierimport und Google Fotos unter Verbindungen."

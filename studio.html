@@ -1219,9 +1219,51 @@ async function mutePerson(id,enabled=true){
  await refreshLibrary()
  notice(enabled?'Person und gemeinsame Fotos ausgeblendet. Erkennung bleibt aktiv.':'Wieder eingeblendet')
 }
+async function sonyPanel(area){
+ const sony=make('details',area)
+ make('summary',sony,'Sony · α6000 und RX100 II · WLAN')
+ const info=await api.camera_info()
+ if(!sony.isConnected)return
+ make('b',sony,info.installed?'Camera Transfer · installiert':'Camera Transfer fehlt')
+ make('p',sony,'Beide Kameras einzeln einrichten. Kamera und PC mit demselben Router verbinden. In Camera Transfer „WLAN“ wählen und bei Bedarf die Sony-USB-Kopplung in den Einstellungen ausführen.')
+ make('p',sony,'α6000 → Drahtlos → An Comp. senden · RX100 II → An Computer senden. Für JPG und RAW den Heimnetzmodus wählen. Die direkte Smartphone-Übertragung liefert JPEG. Die Funktion ist für diese Modelle noch nicht praktisch bestätigt.')
+ function btn(text,key){
+  const button=make('button',sony,text)
+  button.onclick=async()=>notice(await api.camera_open(key))
+  return button
+ }
+ btn('WLAN in Windows','wifi')
+ const launch=btn('Camera Transfer öffnen','start');launch.disabled=!info.installed;launch.className='gold'
+ make('p',sony,'Nach Abschluss der WLAN-Übertragung den Empfangsordner prüfen. FotoSort kopiert nur neue Fotos in die Hauptfotothek. Bei aktivem NAS-Startimport einen separaten Empfangsordner verwenden.')
+ const input=make('input',sony);input.style.width='100%';input.value=info.path
+ const pick=make('button',sony,'Ordner wählen …')
+ pick.onclick=async()=>{const p=await api.choose_folder();if(p)input.value=p}
+ const refresh=make('button',sony,'Pfad aktualisieren')
+ refresh.onclick=async()=>{input.value=(await api.camera_info()).path}
+ const copy=make('button',sony,'Neue Fotos übernehmen');copy.className='gold'
+ const status=make('p',sony)
+ copy.onclick=async()=>{
+  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+  busy=true;copy.disabled=true;status.textContent='Empfangsordner prüfen …'
+  try{
+   const r=await api.camera_import(input.value)
+   if(r.reload)await reloadConnectedLibrary()
+   status.textContent=r.error||r.message||'Abgebrochen'
+   if(!sony.isConnected)notice(status.textContent)
+  }finally{busy=false;copy.disabled=false;loading=false}
+ }
+ make('p',sony,'Alternativ PlayMemories Home verwenden und dessen Empfangsordner auswählen. Nur ein Empfangsprogramm gleichzeitig starten.')
+ btn('α6000-Hilfe ↗','alpha');btn('RX100 II-Hilfe ↗','rx');btn('Sony-Software ↗','support');btn('Open Source ↗','project')
+}
+async function reloadConnectedLibrary(){
+     Object.assign(prefs,await api.init());names=prefs.names||{};hidden=await api.hidden()
+     photos=[];order=[];strip.replaceChildren();selected.clear();current=-1;pic.removeAttribute('src');el('marks').replaceChildren()
+     loading=true;openLibrary();await restoreRows();await refreshLibrary()
+    }
 function googlePhotos(){settings(6)}
 async function connectionsPanel(result={}){
  const area=make('div',panel);area.className='connections'
+ sonyPanel(area)
  const state=await api.google_status()
  if(!area.isConnected)return
  const head=make('div',area);head.className='row'
@@ -1248,11 +1290,7 @@ async function connectionsPanel(result={}){
    msg.textContent=key==='connect'?'Anmeldung im Browser abschließen …':'Bitte warten …'
    try{
     const r=await api.google_action(key,[...selected].filter(isShown))
-    if(r.reload){
-     Object.assign(prefs,await api.init());names=prefs.names||{};hidden=await api.hidden()
-     photos=[];order=[];strip.replaceChildren();selected.clear();current=-1;pic.removeAttribute('src');el('marks').replaceChildren()
-     loading=true;openLibrary();await restoreRows();await refreshLibrary()
-    }
+    if(r.reload)await reloadConnectedLibrary()
     if(area.isConnected){panel.replaceChildren();await connectionsPanel(r)}else notice(r.message||r.error)
    }finally{busy=false;area.inert=false;loading=false}
   },primary)

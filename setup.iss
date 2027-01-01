@@ -1,9 +1,9 @@
 [Setup]
 AppName=Butchies FotoSort
-AppVersion=0.12.0
+AppVersion=0.12.1
 DefaultDirName={localappdata}\Programs\Butchies FotoSort
 PrivilegesRequired=lowest
-OutputBaseFilename=Butchies-FotoSort-Setup-0.12.0-x64
+OutputBaseFilename=Butchies-FotoSort-Setup-0.12.1-x64
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 [Languages]
@@ -13,6 +13,7 @@ Name: "desktop"; Description: "Desktopverknüpfung erstellen"
 [Files]
 Source: "MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView
 Source: "dist\Butchies FotoSort\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "CameraTransfer\*"; DestDir: "{app}\CameraTransfer"; Flags: recursesubdirs createallsubdirs ignoreversion
 [Icons]
 Name: "{userprograms}\Butchies FotoSort"; Filename: "{app}\Butchies FotoSort.exe"
 Name: "{userdesktop}\Butchies FotoSort"; Filename: "{app}\Butchies FotoSort.exe"; Tasks: desktop
