@@ -100,3 +100,21 @@ class TestStudio(unittest.TestCase):
                 self.assertEqual(app.init()['names'],{'0':'Anna'})
                 with app._db() as db:
                     self.assertEqual(db.execute('SELECT * FROM photos WHERE id=0').fetchone(),old)
+
+    def test_network_paths(self):
+        import desktop
+        import tempfile
+        from unittest.mock import patch
+        from pathlib import PureWindowsPath
+        for path in [r'\\NAS\Meine Fotos',r'\\192.168.178.20\Fotos\Jena 2024',r'Z:\Reisen']:
+            self.assertEqual(desktop.clean_path('"'+path+'"'),path)
+            self.assertTrue(PureWindowsPath(desktop.clean_path(path)).is_absolute())
+        self.assertEqual(desktop.clean_path('//NAS/Meine Fotos'),r'\\NAS\Meine Fotos')
+        self.assertRaises(ValueError,desktop.clean_path,r'\\NAS')
+        with tempfile.TemporaryDirectory() as d:
+            root=desktop.Path(d)
+            with patch.object(desktop,'CONFIG',root/'preferences.json'):
+                studio=Studio()
+                self.assertEqual(studio.destination(str(root))['path'],str(root.resolve()))
+                self.assertIn('error',studio.destination(str(root/'missing')))
+                self.assertEqual(Studio().init()['dest'],str(root.resolve()))

@@ -39,6 +39,35 @@ def metadata(p):
     return day,gps
 
 
+def clean_path(value):
+    """Keep the two leading UNC separators, including pasted Explorer paths."""
+    value=value.strip()
+    if len(value)>=2 and value[0]==value[-1]=='"':
+        value=value[1:-1]
+    if value.startswith('//'):
+        value=value.replace('/','\\')
+    if value.startswith('\\\\'):
+        parts=value[2:].replace('/','\\').split('\\')
+        if len(parts)<2 or not parts[0] or not parts[1] or parts[0] in ('?','.'):
+            raise ValueError(r'Bitte Server und Freigabe angeben, z. B. \\NAS\Fotos.')
+    return value
+
+
+def checked_folder(value,label):
+    path=Path(clean_path(value))
+    if not path.is_absolute():
+        raise ValueError(label+r': Vollständigen Pfad eingeben, z. B. \\NAS\Fotos.')
+    try:
+        path=path.resolve(strict=True)
+        with os.scandir(path) as entries:
+            next(entries,None)
+    except PermissionError:
+        raise ValueError(label+': Kein Zugriff. Bitte die Freigabe im Windows-Explorer öffnen und anmelden.')
+    except (OSError,RuntimeError) as exc:
+        raise ValueError(label+': Ordner nicht erreichbar. Netzwerk und Freigabenamen prüfen. '+str(exc))
+    return path
+
+
 class Studio:
     def __init__(self):
         self._files=[]
@@ -154,23 +183,30 @@ class Studio:
         if action=='stop':
             self._stop.set()
 
-    def destination(self):
-        selected=self.choose_folder()
-        if selected:
-            self._dest=Path(selected)
-            with self._db() as db:
-                db.execute("INSERT OR REPLACE INTO state VALUES ('dest',?)",(selected,))
-        return str(self._dest or '')
+    def destination(self,value):
+        if self._busy.locked():
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            path=checked_folder(value,'Zielordner')
+            if self._root and path.is_relative_to(self._root):
+                return dict(error='Ziel außerhalb des Fotoordners wählen.')
+        except ValueError as exc:
+            return dict(error=str(exc))
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO state VALUES ('dest',?)",(str(path),))
+        self._dest=path
+        return dict(path=str(path))
 
     def scan(self,source,dest,recursive,recognize):
         if not self._busy.acquire(False):
             return
         try:
-            if not source or not Path(source).is_dir():
-                return 'Fotoordner nicht erreichbar. Bitte Verbindung prüfen.'
-            root=Path(source).resolve()
-            target_dir=Path(dest).resolve() if dest else None
-            if target_dir and (not target_dir.is_dir() or target_dir.is_relative_to(root)):
+            try:
+                root=checked_folder(source,'Fotoordner')
+                target_dir=checked_folder(dest,'Zielordner') if dest.strip() else None
+            except ValueError as exc:
+                return str(exc)
+            if target_dir and target_dir.is_relative_to(root):
                 return 'Ziel außerhalb des Fotoordners wählen.'
             self._stop.clear()
             with self._db() as db:
