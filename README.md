@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.10.3 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.10.4 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -101,3 +101,8 @@ Rechtsklick → Ort zuordnen für ein Foto, eine Auswahl oder eine Ordnerkachel.
 Rechtsklick auf eine Ordnerkachel → Ordner ausblenden. Bei Unterordnern kann vor der Bestätigung der gesamte Ereignisordner gewählt werden. Das verschiebt den Originalordner mit sämtlichen Dateien unterhalb der Fotoquelle nach Alte Erinnerungen / Ausgeblendet / Orte / Ort / Ereignis und entfernt die enthaltenen Bilder und Gesichtsdaten aus dem aktiven Katalog. Der Stammordner einer Quelle ist geschützt. Der Archivordner wird beim Scannen übersprungen und ist kein normales Kopierziel. Zum erneuten Import den Ordner im Explorer aus dem Archiv verschieben und neu scannen. Verschieben auf demselben Laufwerk erzeugt keine zweite Sicherungskopie.
 
 Rechtsklick auf ausgewählte Fotos → Auswahl ausblenden. Als Ablage stehen unter Alte Erinnerungen / Ausgeblendet die Bereiche Personen / Name / Ort / Datum und Orte / Ort / Datum zur Wahl. RAW liegt im Unterordner RAW. Bei gleichen Dateinamen wird eine Nummer ergänzt. Nur eine gemeinsame benannte Person kann für die Auswahl gewählt werden. Gruppenfotos werden nur einmal verschoben und verlassen damit alle aktiven Gruppen. Die reine Anzeigesperre mit Passwort verschiebt keine Dateien. Die Archivdateien sind im Explorer sichtbar.
+
+## 0.10.4 • Namen, Sortierung und Google Maps
+Rechtsklick auf eine Ordnerkachel oder ein Foto zum Umbenennen des Originals. Der Scan-Stamm ist geschützt. Der vollständige Ordnerpfad erscheint beim Darüberfahren. Rechtsklick auf ein Datum unter Fotos oder Tage für einen eigenen Titel, die Ortszuordnung oder GPS. Tagesnamen gelten für dasselbe Datum in der Fotothek und verändern kein EXIF-Datum.
+
+GPS für Auswahl, Ordner oder Tag öffnet einen Dialog. Google Maps im Browser starten, Rechtsklick auf den Punkt, oben die Koordinaten anklicken. Zurück in FotoSort „Koordinaten aus Zwischenablage einfügen“ wählen oder Strg+V drücken. FotoSort sendet beim Öffnen der Karte den eingegebenen Suchtext an Google, bei der optionalen Punktprüfung die Koordinaten. Erst nach Bestätigung werden JPG-Originale ohne GPS bearbeitet. Für RAW und bestehende GPS-Einträge wird nichts geschrieben.

@@ -76,6 +76,15 @@ def checked_folder(value,label):
     return path
 
 
+def map_point(text):
+    match=re.fullmatch(r'\s*([+-]?\d{1,3}(?:\.\d+)?)\s*[,;]\s*([+-]?\d{1,3}(?:\.\d+)?)\s*',text)
+    if match:
+        lat,lon=map(float,match.groups())
+        if -90<=lat<=90 and -180<=lon<=180:
+            return lat,lon
+    return None
+
+
 def archived_path(path):
     return any(s.casefold()=='alte erinnerungen' for s in path.parts)
 
@@ -148,7 +157,7 @@ class Studio:
             state=dict(db.execute('SELECT key,value FROM state'))
         self._root=Path(state['source']) if state.get('source') else None
         self._dest=Path(state['dest']) if state.get('dest') else None
-        return dict(version=updates.VERSION,source=state.get('source',''),dest=state.get('dest',''),
+        return dict(version=updates.VERSION,dayTitles=json.loads(state.get('dayTitles','{}')),source=state.get('source',''),dest=state.get('dest',''),
                     recursive=state.get('recursive','1')=='1',recognize=state.get('recognize','1')=='1',
                     names=json.loads(state.get('names','{}')),**self._prefs)
 
@@ -215,22 +224,131 @@ class Studio:
         finally:
             self._busy.release()
 
-    def add_gps(self,indices):
-        """Für Fotos mit Ort, aber ohne GPS die Ortsmitte in die JPG schreiben."""
+    def open_maps(self,query=''):
+        import webbrowser
+        import urllib.parse
+        url='https://www.google.com/maps/'
+        if query.strip():
+            url+='search/?api=1&query='+urllib.parse.quote(query.strip()[:240],safe='')
+        return webbrowser.open(url,new=2)
+
+    def coordinates_from_clipboard(self):
+        """Nur auf Klick lesen. Nur gültige Koordinaten an die Oberfläche reichen."""
+        import ctypes
+        if os.name!='nt':
+            return ''
+        u=ctypes.windll.user32
+        k=ctypes.windll.kernel32
+        u.GetClipboardData.restype=ctypes.c_void_p
+        k.GlobalLock.restype=ctypes.c_void_p
+        if not u.OpenClipboard(None):
+            return ''
+        try:
+            handle=u.GetClipboardData(13)
+            if not handle:
+                return ''
+            h=ctypes.c_void_p(handle)
+            pointer=k.GlobalLock(h)
+            if not pointer:
+                return ''
+            try:
+                raw=ctypes.wstring_at(pointer)
+                return raw.strip() if map_point(raw) else ''
+            finally:
+                k.GlobalUnlock(h)
+        finally:
+            u.CloseClipboard()
+
+    def day_title(self,day,title):
+        if not day or len(day)>32 or len(title)>100:
+            return dict(error='Ungültige Eingabe.')
+        with self._db() as db:
+            titles=self._state(db,'dayTitles',{})
+            if title.strip():
+                titles[day]=title.strip()
+            else:
+                titles.pop(day,None)
+            self._set_state(db,'dayTitles',titles)
+            return titles
+
+    def rename_entry(self,index,label,folder=False):
+        if not self._locating.acquire(False):
+            return dict(error='Bitte GPS-Abgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            path=self._files[index][0]
+            src=path.parent if folder else path
+            if (folder and str(src) not in self.event_folders(index)) or archived_path(src):
+                return dict(error='Nur Unterordner einer Fotoquelle lassen sich umbenennen.')
+            if not src.exists() or src.resolve()!=src or CONFIG.resolve().is_relative_to(src) or BASE.resolve().is_relative_to(src):
+                return dict(error='Pfad nicht verfügbar oder geschützt.')
+            label=label.strip()
+            if (not label or label.endswith('.') or label.casefold()=='alte erinnerungen'
+                    or label.casefold()==TRASH.casefold() or re.search(r'[<>:"/\\|?*\x00-\x1f]',label)
+                    or re.fullmatch(r'(?i)(CON|PRN|AUX|NUL|COM\d|LPT\d)(\..*)?',label)):
+                return dict(error='Ungültiger Windows-Name.')
+            dst=src.with_name(label if folder else label+src.suffix)
+            if os.path.lexists(dst):
+                return dict(error='Dieser Name ist bereits vergeben.')
+            if not window.create_confirmation_dialog(NAME,f'Original umbenennen?\n{src}\n→ {dst}'):
+                return dict(cancelled=True)
+            updates={}
+            moved=False
+            try:
+                with self._db() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    for i,old,data in db.execute('SELECT id,path,data FROM photos').fetchall():
+                        old=Path(old)
+                        if old!=src and not (folder and old.is_relative_to(src)):
+                            continue
+                        new=dst/old.relative_to(src) if folder else dst
+                        item=json.loads(data)
+                        if folder:
+                            root=Path(item.get('sourceRoot') or self._root)
+                            if root.is_relative_to(src):
+                                raise ValueError('Ein weiterer Fotoquellordner wäre betroffen.')
+                            item['folder']=str(new.parent.relative_to(root))
+                        else:
+                            item['name']=new.name
+                        db.execute('UPDATE photos SET path=?,data=? WHERE id=?',(str(new),json.dumps(item),i))
+                        updates[i]=dict(path=str(new),folder=item['folder'],name=item['name'])
+                    if index not in updates or os.path.lexists(dst):
+                        raise ValueError('Pfad wurde geändert.')
+                    src.rename(dst)
+                    moved=True
+            except Exception:
+                if moved and not os.path.lexists(src):
+                    dst.rename(src)
+                raise
+            for i,entry in updates.items():
+                self._files[i]=(Path(entry['path']),self._files[i][1])
+            return dict(changed=updates)
+        except Exception as exc:
+            return dict(error=str(exc))
+        finally:
+            self._busy.release()
+            self._locating.release()
+
+    def add_gps(self,indices,coordinates=None,city=None):
+        exact=map_point(coordinates) if coordinates is not None else None
+        if coordinates is not None and exact is None:
+            return dict(error='Bitte gültige Koordinaten eingeben, z. B. 50.927, 11.586.')
         if not self._busy.acquire(False):
             return dict(error='Bitte laufenden Vorgang abwarten.')
         try:
             with self._db() as db:
                 todo=[]
-                for index in indices:
+                for index in dict.fromkeys(indices):
                     item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()[0])
                     path=self._files[index][0]
-                    if (item.get('city') and not item.get('gps') and not item.get('deleted')
+                    if ((exact or item.get('city')) and not item.get('gps') and not item.get('deleted')
                             and path.suffix.lower() in ('.jpg','.jpeg')):
                         todo.append((index,path,item))
             if not todo:
-                return dict(error='Nichts einzutragen: Es braucht JPG-Fotos mit Ort und ohne GPS.')
-            names=sorted({item['city'] for _,_,item in todo if not item.get('geo')})
+                return dict(error='Keine geeigneten JPG-Dateien ohne GPS gefunden.')
+            names=[] if exact else sorted({item['city'] for _,_,item in todo if not item.get('geo')})
             if names and not self._prefs['online']:
                 return dict(error='Für die Ortsmitte bitte die Online-Ortssuche in den Einstellungen aktivieren.')
             points={}
@@ -243,12 +361,14 @@ class Studio:
             except (OSError,ValueError) as exc:
                 return dict(error=f'Orte konnten nicht abgefragt werden: {exc}')
             lines='\n'.join(f'{n}: '+(f'{p[0]:.4f}, {p[1]:.4f}' if p else 'nicht gefunden') for n,p in points.items())
-            if not window.create_confirmation_dialog(NAME,f'GPS (Ortsmitte bzw. erkanntes Bauwerk) in {len(todo)} Datei(en) schreiben?\n{lines}\nAufnahmedatum und Bild bleiben unverändert.'):
+            if exact:
+                lines=f'{exact[0]:.8f}, {exact[1]:.8f} · {len(indices)-len(todo)} übersprungen'
+            if not window.create_confirmation_dialog(NAME,f'GPS in {len(todo)} JPG-Originale schreiben?\n{lines}\nAufnahmedatum und Bild bleiben unverändert.'):
                 return dict(written={})
             written={}
             failed=''
             for index,path,item in todo:
-                point=item.get('geo') or points[item['city']]
+                point=exact or item.get('geo') or points[item['city']]
                 if not point:
                     continue
                 try:
@@ -257,6 +377,11 @@ class Studio:
                     failed=f'{path.name}: {exc}'
                     continue
                 item['gps']=metadata(path)[1]
+                if exact:
+                    item.pop('suggest',None)
+                    item['geo']=list(exact)
+                    if city and city.strip():
+                        item['city']=city.strip()
                 with self._db() as db:
                     db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),index))
                 written[index]=item['gps']

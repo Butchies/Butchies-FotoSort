@@ -156,7 +156,7 @@ button:hover,select:hover,header button:hover,button.flat:hover,#menu button:hov
 </div></div></section>
 <main ondblclick="el('tools').hidden=false"><img id="photo"><div id="marks"></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></main>
 <div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
-<section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="renderGrid()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Dateiname</option><option value="date" selected>Neueste zuerst</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
+<section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="renderGrid()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
 <dialog id="modal"><h2><span data-i="gear" class="amber"></span><span id="title"></span><button class="flat" data-i="x" onclick="el('modal').close()"></button></h2><div id="body"><nav></nav><article></article></div></dialog><div id="notice" hidden></div>
 <script>
 const el=id=>document.getElementById(id),pic=el('photo'),strip=el('strip'),panel=document.querySelector('article'),nav=document.querySelector('nav')
@@ -796,6 +796,85 @@ async function hideEvent(key,index){
   }finally{busy=false;run.disabled=false}
  })
 }
+function shortFolder(s){return s.split(/[\\/]/).pop()}
+function dateLabel(day){return prefs.dayTitles?.[day]?day+' · '+prefs.dayTitles[day]:day}
+function titleDate(day){
+ dialog('Tag benennen')
+ make('p',panel,'Eigener Titel für '+day+' in der Fotothek. Das Aufnahmedatum bleibt erhalten. Leer lassen, um den Titel zu entfernen.')
+ const input=field('Titel',prefs.dayTitles?.[day]);input.placeholder='z. B. Hochzeit';input.maxLength=100
+ action('Speichern',async()=>{
+  const result=await api.day_title(day,input.value)
+  if(result.error)return notice(result.error)
+  prefs.dayTitles=result;el('modal').close();renderGrid()
+ })
+ input.focus()
+}
+function renameEntry(i,folder){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ const p=photos[i],old=folder?shortFolder(p.folder):p.name.replace(/\.[^.]+$/,'')
+ dialog(folder?'Ordner umbenennen':'Foto umbenennen')
+ make('p',panel,folder?p.folder+' · Der Originalordner und alle enthaltenen Pfade ändern sich.':p.name+' · Die Dateiendung bleibt erhalten.')
+ const name=field('Neuer Name',old),msg=make('p',panel)
+ const save=action('Umbenennen …',async()=>{
+  save.disabled=true
+  try{
+   const r=await api.rename_entry(i,name.value,folder)
+   if(r.error){msg.textContent=r.error;return}
+   if(r.cancelled)return
+   for(const [k,v] of Object.entries(r.changed)){
+    photos[k].name=strip.children[k].title=v.name;photos[k].folder=v.folder
+   }
+   if(folder&&section==='Ordner'&&album!==null)album=photos[i].folder
+   el('modal').close();await refreshLibrary();notice('Umbenannt')
+  }finally{save.disabled=false}
+ })
+ name.focus();name.select()
+}
+function mapGps(ids){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ ids=ids.filter(isShown)
+ if(!ids.length)return notice('Keine sichtbaren Fotos.')
+ const valid=ids.filter(i=>!photos[i].gps&&/\.jpe?g$/i.test(photos[i].name))
+ dialog('Google Maps · GPS übernehmen')
+ make('p',panel,valid.length+' von '+ids.length+' Fotos sind JPGs ohne GPS. Vorhandenes GPS, RAW und andere Formate werden übersprungen.')
+ const query=field('Kartensuche',photos[ids[0]].city)
+ make('p',panel,'Beim Öffnen geht nur der Suchtext an Google Maps. Rechtsklick auf den gewünschten Punkt, dann oben auf die Koordinaten klicken. Zurück in FotoSort die Koordinaten einfügen.')
+ const maps=make('button',panel,'Google Maps öffnen ↗')
+ maps.onclick=()=>api.open_maps(query.value)
+ const point=field('Breite, Länge','');point.placeholder='50.927000, 11.586000'
+ const paste=make('button',panel,'Koordinaten aus Zwischenablage einfügen')
+ const check=make('button',panel,'Punkt in Google Maps prüfen ↗')
+ const city=field('Ortsname (optional)','');city.maxLength=160;city.placeholder='Leer lassen, um vorhandene Ortsnamen zu behalten'
+ const msg=make('p',panel)
+ const save=action('GPS in JPGs schreiben …',async()=>{
+  save.disabled=true;busy=true
+  try{
+   const r=await api.add_gps(valid,point.value.trim(),city.value.trim())
+   const done=Object.entries(r.written||{})
+   for(const [k,v] of done){photos[k].gps=v;if(city.value.trim())photos[k].city=city.value.trim()}
+   if(!done.length){msg.textContent=r.error||'Keine Änderungen.';return}
+   el('modal').close();await refreshLibrary();notice(done.length+' JPGs aktualisiert. '+(r.error||''))
+  }finally{busy=false;save.disabled=!valid.length}
+ })
+ check.onclick=()=>api.open_maps(point.value.trim())
+ paste.onclick=async()=>{
+  const value=await api.coordinates_from_clipboard()
+  if(value){point.value=value;msg.textContent='Position übernommen. Bitte vor dem Schreiben prüfen.'}
+  else msg.textContent='Keine Koordinaten erkannt. Bitte mit Strg+V einfügen.'
+ }
+ save.disabled=!valid.length
+}
+function sortGroups(a,b){
+ const sort=el('sort').value,natural=(x,y)=>x.localeCompare(y,'de',{numeric:true})
+ if(sort==='count')return b[1].n-a[1].n
+ if(['date','old'].includes(sort)&&section!=='Personen'){
+  const key=g=>g[1].dateKey||''
+  return (sort==='old'?1:-1)*natural(key(a),key(b))
+ }
+ if(section==='Personen'&&!['name','desc'].includes(sort))return b[1].n-a[1].n
+ const name=g=>section==='Ordner'?shortFolder(g[0]):g[1].name
+ return sort==='original'?0:(sort==='desc'?-1:1)*natural(name(a),name(b))
+}
 function showMenu(e){
  if(setup||el('modal').open||e.target.closest('input,select'))return
  e.preventDefault()
@@ -817,7 +896,8 @@ function showMenu(e){
  let target=e.target.closest('#strip button,#grid button')
  if(target?.closest('.cards')&&!target.dataset.i)return
  const folder=target?.dataset.folder
- if(target&&folder===undefined&&target.dataset.city===undefined){
+ const day=target?.dataset.day||e.target.closest('[data-day]')?.dataset.day
+ if(!day&&target&&folder===undefined&&target.dataset.city===undefined){
   if(target.parentNode===grid&&!target.dataset.i)return;let i=target.dataset.i!==undefined?Number(target.dataset.i):[...strip.children].indexOf(target)
   select(i,{keep:selected.has(i)})
  }
@@ -825,14 +905,25 @@ function showMenu(e){
  function item(label,shortcut,fn){
   let b=make('button',menu,label);make('small',b,shortcut);b.onclick=()=>{menu.hidden=true;fn()}
  }
- if(target?.dataset.city!==undefined){
+ if(day){
+  const ids=photos.map((_,i)=>i).filter(i=>isShown(i)&&!inOwn(i)&&photos[i].day===day&&(section==='Tage'&&album===null||order.includes(i)))
+  item('Tag benennen …','',()=>titleDate(day))
+  item('GPS für diesen Tag · Google Maps …','',()=>mapGps(ids))
+  item('Ort für diesen Tag zuordnen','',()=>assignLocation(ids))
+ }else if(target?.dataset.city!==undefined){
   item('Fotos zum Ausblenden auswählen …','',()=>{switchSection('Orte',target.dataset.city);notice('Fotos auswählen, dann Rechtsklick → Auswahl ausblenden …')})
  }else if(folder!==undefined){
+  item('Ordner umbenennen …','',()=>renameEntry(+target.dataset.anchor,true))
+  item('GPS für Ordner · Google Maps …','',()=>mapGps(photos.map((_,i)=>i).filter(i=>photos[i].folder===folder&&!inOwn(i))))
   item('Ordner ausblenden …','',()=>hideEvent(folder,+target.dataset.anchor))
   item('Ort für Ordner zuordnen','',()=>assignLocation(photos.map((_,i)=>i).filter(i=>photos[i].folder===folder),folder))
  }else if(current>=0){
   item(galleryOn?'Foto anzeigen':'Galerie öffnen','G',()=>toggleGallery())
   const markedIndex=current
+  item('Foto umbenennen …','',()=>renameEntry(markedIndex,false))
+  if(photos[markedIndex].day)item('Tag benennen …','',()=>titleDate(photos[markedIndex].day))
+  if(section==='Ordner')item('Ordner umbenennen …','',()=>renameEntry(markedIndex,true))
+  item('GPS für Auswahl · Google Maps …','',()=>mapGps([...selected]))
   if(section==='Ordner')item('Ordner ausblenden …','',()=>hideEvent(album,markedIndex))
   item('Person markieren','',()=>markPerson(markedIndex))
   item('Ort zuordnen','',()=>assignLocation([markedIndex]))
@@ -917,7 +1008,7 @@ function front(){
    let last=''
    for(const i of all){
     let title=month(photos[i])
-    if(el('sort').value==='date'&&last!==title){make('h3',grid,title);last=title}
+    if(['date','old'].includes(el('sort').value)&&last!==title){make('h3',grid,title);last=title}
     tile(i);shown.add(i)
    }
    continue
@@ -1105,15 +1196,17 @@ async function start(){
 }
 function groupsFor(p){
  if(section==='Monatsalben')return [[month(p),month(p)]]
- if(section==='Tage')return [[p.day||'Ohne Datum',p.day||'Ohne Datum']]
+ if(section==='Tage')return [[p.day||'Ohne Datum',dateLabel(p.day)||'Ohne Datum']]
  if(section==='Personen')return p.faces.map(f=>['p'+f[0],names[f[0]]||'Person '+(f[0]+1),f])
+ if(section==='Ordner')return [[p.folder,shortFolder(p.folder)]]
  let k=section==='Orte'?p.city||'Ohne Ortsangabe':p.folder
  return [[k,k]]
 }
 function albumTile(key,group){
  let b=make('button',grid);b.className='album'
+ if(section==='Tage'&&photos[group.i].day)b.dataset.day=key
  if(section==='Orte')b.dataset.city=key
- if(section==='Ordner'){b.dataset.folder=key;b.dataset.anchor=group.i}
+ if(section==='Ordner'){b.dataset.folder=key;b.dataset.anchor=group.i;b.title=key}
  let item=photos[group.i],img=make('img',b);img.loading='lazy'
  if(group.face){b.dataset.person=key.slice(1)}
  if(group.face&&covers[key.slice(1)]){
@@ -1141,20 +1234,25 @@ function renderGrid(){
  let terms=searchText(el('find').value).trim().split(/\s+/)
  order=photos.map((_,i)=>i).filter(isShown).filter(i=>section==='Personen'||!inOwn(i)).filter(i=>{
   let p=photos[i]
-  let haystack=searchText([p.name,p.folder,p.day,p.city,...p.faces.map(f=>names[f[0]]||'Person '+(f[0]+1))].join(' '))
+  let haystack=searchText([p.name,p.folder,dateLabel(p.day),p.city,...p.faces.map(f=>names[f[0]]||'Person '+(f[0]+1))].join(' '))
   return terms.every(term=>haystack.includes(term))
  })
  homeObserver.disconnect();visiblePhotos.clear();homeQueue.clear()
  grid.replaceChildren()
+ const grouped=section!=='Fotos'&&section!=='Startseite'&&album===null
+ for(const option of el('sort').options)option.hidden=grouped?['city','folder','gps','type'].includes(option.value):option.value==='count'
+ if(el('sort').selectedOptions[0].hidden)el('sort').value='date'
  let buckets=new Map()
  if(section!=='Fotos'&&section!=='Startseite'){
   if(album===null){
    for(let i of order)for(let [key,name,face] of groupsFor(photos[i])){
     if(!buckets.has(key))buckets.set(key,{name,face,i,n:0})
-    buckets.get(key).n++
+    const group=buckets.get(key),stamp=(photos[i].day||'').split('.').reverse().join('')
+    if(stamp&&(!group.dateKey||(el('sort').value==='old'?stamp<group.dateKey:stamp>group.dateKey)))group.dateKey=stamp
+    group.n++
    }
    make('h3',grid,section)
-   for(let [key,group] of [...buckets].sort((a,b)=>section==='Personen'?b[1].n-a[1].n:0))albumTile(key,group)
+   for(let [key,group] of [...buckets].sort(sortGroups))albumTile(key,group)
    if(!buckets.size)make('div',grid,loading?'Fotos werden eingelesen …':'Keine Treffer').className='empty'
    order=[];selected.clear();current=-1
    el('total').textContent=buckets.size+' Gruppen'
@@ -1165,7 +1263,7 @@ function renderGrid(){
   back.onclick=()=>switchSection(section)
   if(section==='Personen'){const p=make('button',grid,'Eigenschaften');p.className='crumb';p.onclick=()=>personProperties(+album.slice(1))}
  }
- if(section==='Personen'&&album!==null){
+ if(section==='Personen'&&album!==null&&el('sort').value==='date'){
   // Personenordner: nach Ort, darin nach Datum (neueste zuerst)
   const place=i=>photos[i].city||'Ohne Ort',day=i=>photos[i].day.split('.').reverse().join('')
   order.sort((a,b)=>place(a).localeCompare(place(b),'de')||day(b).localeCompare(day(a)))
@@ -1181,16 +1279,22 @@ function renderGrid(){
  }
  const key=el('sort').value
  if(key==='name')order.sort((a,b)=>photos[a].name.localeCompare(photos[b].name,'de',{numeric:true}))
- if(key==='date'){
+ if(key==='desc')order.sort((a,b)=>photos[b].name.localeCompare(photos[a].name,'de',{numeric:true}))
+ if(key==='gps')order.sort((a,b)=>Number(!!photos[a].gps)-Number(!!photos[b].gps))
+ if(['city','folder','type'].includes(key)){
+  const value=p=>key==='type'?p.name.split('.').pop().toLowerCase():key==='folder'?shortFolder(p.folder):p.city||'Ω'
+  order.sort((a,b)=>value(photos[a]).localeCompare(value(photos[b]),'de',{numeric:true}))
+ }
+ if(key==='date'||key==='old'){
   let day=i=>photos[i].day.split('.').reverse().join('')
-  order.sort((a,b)=>day(b).localeCompare(day(a)))
+  order.sort((a,b)=>(key==='old'?-1:1)*day(b).localeCompare(day(a)))
  }
  const startView=section==='Startseite'&&!el('find').value.trim()&&order.length>0
  if(startView)front()
  let last=null
  if(!startView)for(let i of order){
   let day=photos[i].day||'Ohne Aufnahmedatum'
-  if(key==='date'&&day!==last){make('h3',grid,day);last=day}
+  if(['date','old'].includes(key)&&day!==last){const h=make('h3',grid,dateLabel(day));if(photos[i].day){h.dataset.day=day;h.title='Rechtsklick für Titel, GPS und Ort'}last=day}
   tile(i)
  }
  if(!startView&&!order.length)make('div',grid,loading?'Fotos werden eingelesen …':photos.length?'Keine passenden Fotos':'Keine Fotos gefunden. Wähle einen anderen Ordner.').className='empty'

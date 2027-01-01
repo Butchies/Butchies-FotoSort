@@ -5,6 +5,7 @@ Die neuen Verzeichnisse werden nur hinten an den Exif-Block angehängt.
 """
 import os
 import struct
+import tempfile
 from pathlib import Path
 
 GPS_TAG = 0x8825
@@ -91,11 +92,18 @@ def write_gps(path, lat, lon):
     path = Path(path)
     before = path.stat()
     new = with_gps(path.read_bytes(), lat, lon)
-    temp = path.with_name(path.name+'.fotosort-neu')
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, prefix='.fotosort-', delete=False)
+    temp = Path(stream.name)
     try:
-        temp.write_bytes(new)
+        with stream:
+            stream.write(new)
+            stream.flush()
+            os.fsync(stream.fileno())
         if temp.read_bytes() != new:
             raise OSError('Datei wurde nicht vollständig geschrieben')
+        now = path.stat()
+        if (now.st_size, now.st_mtime_ns, now.st_ino) != (before.st_size, before.st_mtime_ns, before.st_ino):
+            raise OSError('Original wurde während des Schreibens geändert')
         if os.name == 'nt':
             import ctypes
             # ReplaceFileW behält auch das Erstelldatum
