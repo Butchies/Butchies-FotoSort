@@ -1,8 +1,8 @@
 __pycache__/
 dist/
 build/
+*.sqlite
 *.spec
-*.sqlite*
 models/*.onnx
 *.jpg
 *.png

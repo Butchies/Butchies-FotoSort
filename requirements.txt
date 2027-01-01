@@ -1,0 +1,6 @@
+opencv-python-headless==4.12.0.88
+PySide6-Essentials==6.9.2
+Pillow>=11
+numpy<2.3
+rawpy
+pillow-heif
