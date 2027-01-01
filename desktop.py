@@ -61,6 +61,7 @@ class Studio:
         with closing(sqlite3.connect(CONFIG.with_name('library.sqlite'),timeout=15)) as db, db:
             db.execute('CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,path TEXT,data TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS face_refs(id INTEGER PRIMARY KEY,vector BLOB NOT NULL)')
             yield db
 
     def init(self):
@@ -171,42 +172,70 @@ class Studio:
             target_dir=Path(dest).resolve() if dest else None
             if target_dir and (not target_dir.is_dir() or target_dir.is_relative_to(root)):
                 return 'Ziel außerhalb des Fotoordners wählen.'
-            ai=Faces() if recognize else None
             self._stop.clear()
-            self._root,self._dest=root,target_dir
-            self._files=[]
             with self._db() as db:
-                db.execute('DELETE FROM photos')
-                db.execute('DELETE FROM state')
-                db.executemany('INSERT INTO state VALUES (?,?)',[
+                if db.execute('SELECT COUNT(*) FROM photos').fetchone()[0]!=len(self._files):
+                    return 'Fotothek wurde geändert. Bitte neu öffnen.'
+                db.executemany('INSERT OR REPLACE INTO state VALUES (?,?)',[
                     ('source',str(root)),('dest',str(target_dir or '')),
                     ('recursive',str(int(recursive))),('recognize',str(int(recognize)))])
-            window.evaluate_js('resetScan()')
-            errors=0
+            self._root,self._dest=root,target_dir
+            known={p for p,_ in self._files}
+            next_group=1+max((g for _,groups in self._files for g in groups),default=-1)
+            ai=None
+            group_ids=[]
+            window.evaluate_js('startImport()')
+            added=skipped=errors=0
             with self._db() as db:
                 for p in (root.rglob('*') if recursive else root.glob('*')):
                     if self._stop.is_set():
                         break
-                    if p.suffix.lower() not in FORMATS or not p.is_file():
+                    if p.suffix.lower() not in FORMATS:
                         continue
+                    if p in known:
+                        skipped+=1
+                        if skipped%500==0:
+                            window.evaluate_js(f'importProgress({added},{skipped})')
+                        continue
+                    if not p.is_file():
+                        continue
+                    if recognize and ai is None:
+                        ai=Faces()
+                        for gid,blob in db.execute('SELECT id,vector FROM face_refs ORDER BY id'):
+                            vec=np.frombuffer(blob,dtype='<f4')
+                            if vec.size==128 and np.isfinite(vec).all():
+                                ai.groups.append(vec)
+                                group_ids.append(gid)
+                                next_group=max(next_group,gid+1)
+                    before=len(group_ids)
                     try:
                         im=preview(p)
-                        faces=[[g,*box] for g,box,score in ai.scan(im)] if ai else []
+                        detected=list(ai.scan(im)) if ai else []
                         day,gps=metadata(p)
                         row=dict(name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
-                                 day=day,gps=gps,city='',faces=faces,w=im.width,h=im.height)
+                                 day=day,gps=gps,city='',w=im.width,h=im.height)
                         im.thumbnail((360,265))
                         row['thumb']=jpg(im)
                     except Exception:
+                        if ai:
+                            del ai.groups[before:]
                         errors+=1
                         continue
+                    if ai:
+                        for vec in ai.groups[before:]:
+                            db.execute('INSERT INTO face_refs VALUES (?,?)',(next_group,vec.astype('<f4').tobytes()))
+                            group_ids.append(next_group)
+                            next_group+=1
+                    faces=[[group_ids[g],*box] for g,box,score in detected]
+                    row['faces']=faces
                     data=json.dumps(row)
                     db.execute('INSERT INTO photos VALUES (?,?,?)',(len(self._files),str(p),data))
+                    db.commit()
+                    known.add(p)
                     self._files.append((p,{f[0] for f in faces}))
-                    if len(self._files)%30==0:
-                        db.commit()
+                    added+=1
                     window.evaluate_js('addPhoto('+data+')')
-            return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {len(self._files)} Fotos · {errors} Fehler'
+            return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'
         finally:
             self._busy.release()
 

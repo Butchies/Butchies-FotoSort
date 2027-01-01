@@ -152,7 +152,12 @@ function draw(){
  }}
 function step(n){select(galleryOn?order[order.indexOf(current)+n]:current+n)}
 function accept(){if(current<0)return;strip.children[current].classList.add('confirmed');if(current+1<photos.length)step(1);else notice('Auswahl bestätigt')}
-function resetScan(){grid.replaceChildren();order=[];gridDirty=true;serial++;selected.clear();photos=[];names={};current=-1;strip.replaceChildren();pic.removeAttribute('src');el('marks').replaceChildren();el('tools').hidden=true;el('status').textContent='Scan läuft …';loading=true;openLibrary()}
+function startImport(){
+ loading=true;openLibrary();el('status').textContent='Suche neue Bilder …'
+}
+function importProgress(added,skipped){
+ el('status').textContent=added+' neu · '+skipped+' bekannt'
+}
 async function scan(repeat){
  if(busy){if(!setup)return control('stop');return}
  home(true)
@@ -371,6 +376,8 @@ function home(value){
   el('recursive').checked=prefs.recursive!==false;el('recognize').checked=prefs.recognize!==false
   el('sortMode').selectedIndex=prefs.mode
   el('backHome').hidden=!prefs.source
+  el('intro').querySelector('h1').textContent=prefs.source?'Fotothek ergänzen':'Deine Fotothek einrichten'
+  el('intro').querySelector('p').textContent=prefs.source?'Nur neue Dateipfade werden analysiert. Vorhandene Bilder, Namen, Orte und Datumsangaben bleiben erhalten.':'Wähle den Ordner mit deinen Fotos. Du kannst auch ein verbundenes NAS verwenden.'
   el('intro').querySelector('small').textContent=prefs.source?'ORDNER UND SCAN':'ERSTE SCHRITTE'
   updateFolders()
  }else toggleGallery(true)
@@ -380,7 +387,7 @@ function updateFolders(){
   el(key).textContent=value||(key==='source'?'Ordner auswählen':'Später auswählen');el(key).title=value
  }
  el('launch').disabled=!source||busy
- el('launch').firstChild.textContent=prefs.source?'Neu scannen ':'Fotothek erstellen '
+ el('launch').firstChild.textContent=prefs.source?'Nur neue Bilder scannen ':'Fotothek erstellen '
 }
 async function pick(key){
  const chosen=await api.choose_folder()
@@ -399,7 +406,7 @@ function openLibrary(){
 }
 async function beginScan(){
  if(busy||!source)return
- if(photos.length&&!confirm('Aktuelle Fotothek mit Namen und Ortsangaben durch einen neuen Scan ersetzen? Die Originalfotos bleiben erhalten.'))return
+
  busy=true;el('launch').disabled=true;el('open').textContent='Stopp'
  try{
   el('mode').selectedIndex=el('sortMode').selectedIndex;savePrefs()

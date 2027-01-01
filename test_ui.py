@@ -63,3 +63,40 @@ class TestStudio(unittest.TestCase):
                 self.assertEqual(Studio().init()['size'],310)
                 self.assertEqual(Studio().init()['fit'],'cover')
                 self.assertFalse(Studio().init()['adaptive'])
+
+    def test_incremental(self):
+        import desktop,tempfile
+        from unittest.mock import patch,Mock
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root=desktop.Path(d)
+            source=root/'Fotos'
+            source.mkdir()
+            first=source/'Bild.jpg'
+            Image.new('RGB',(480,320)).save(first)
+            with patch.object(desktop,'CONFIG',root/'preferences.json'),patch.object(desktop,'window',Mock(),create=True):
+                app=Studio()
+                app.scan(str(source),'',True,False)
+                app.annotate({'0':'Anna'},[[0,'Jena','14.06.2024']])
+                with app._db() as db:
+                    old=db.execute('SELECT * FROM photos').fetchone()
+                app=Studio()
+                app.init()
+                app.restore_library()
+                with patch.object(desktop,'preview',wraps=desktop.preview) as preview_mock,patch.object(desktop,'Faces') as engine:
+                    self.assertIn('0 neu',app.scan(str(source),'',True,True))
+                    preview_mock.assert_not_called()
+                    engine.assert_not_called()
+                    sub=source/'Reise'
+                    sub.mkdir()
+                    second=sub/'Bild.jpg'
+                    second.write_bytes(first.read_bytes())
+                    self.assertIn('1 neu',app.scan(str(source),'',True,False))
+                    preview_mock.assert_called_once_with(second)
+                    first.unlink()
+                    self.assertIn('0 neu',app.scan(str(source),'',True,False))
+                    self.assertEqual(preview_mock.call_count,1)
+                self.assertEqual(len(app._files),2)
+                self.assertEqual(app.init()['names'],{'0':'Anna'})
+                with app._db() as db:
+                    self.assertEqual(db.execute('SELECT * FROM photos WHERE id=0').fetchone(),old)

@@ -1,10 +1,10 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.5.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.5.1 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
 Im Filmstreifen ein Foto wählen, eine erkannte Gruppe auswählen und benennen.
-Die Zuordnung ist ein Vorschlag. Namen gelten bis zum nächsten Scan.
+Die Zuordnung ist ein Vorschlag. Namen bleiben bei weiteren Scans erhalten.
 Mehrere Bilder mit Strg oder Umschalt markieren. Ort und Datum eintragen und mit „Übernehmen“ für die gesamte Auswahl setzen.
 Achtung, ein gefülltes Datum gilt dabei für alle ausgewählten Bilder. Die Metadaten bleiben unverändert.
 Ziel außerhalb der Quelle wählen, Sortiermodus festlegen und Kopien bestätigen.
@@ -49,8 +49,12 @@ Das Fenster startet ohne Windows-Titelleiste im Normalmodus. Rahmen an einer Kan
 G wechselt zur Galerie, ein Doppelklick öffnet das Foto. Strg und Umschalt erweitern die Auswahl, Strg+A markiert alle Bilder. I öffnet Informationen. Rechtsklick bietet passende Aktionen, bei eigenen Fotos auch Explorer und Pfadkopie.
 Unter Einstellungen → Darstellung lässt sich die Bildbreite von 100 bis 360 Pixeln wählen. Mit automatischer Anpassung ist dies ein Richtwert für die Spalten. Strg+Mausrad oder Strg+Plus/Minus verändert die Größe. Die Wahl bleibt gespeichert. Das Füllen der Fläche beschneidet nur die Vorschau.
 
-## 0.5.0 • Ersteinrichtung und Fotothek
+## 0.5.1 • Ersteinrichtung und Fotothek
 Der Quellordner ist erforderlich. Das Kopierziel kann später gewählt werden. Unterordner und Gesichtsanalyse sind separat wählbar.
 Die lokale Datenbank unter %LOCALAPPDATA%\ButchiesFotoSort\library.sqlite enthält Vorschauen, Dateipfade, Gesichtsausschnitte als Koordinaten, Gruppen, Namen und Ortsangaben. Diese Dateien sind privat und gehören nicht ins Repository.
-Der nächste Start stellt den letzten Stand ohne Scan wieder her. Ein bestätigter neuer Scan ersetzt die bisherige Fotothek samt Zuordnungen. Eigene Fotos werden dabei nicht verändert.
+Der nächste Start stellt den letzten Stand ohne Scan wieder her. Weitere Scans ergänzen nur bisher unbekannte Dateipfade. Eigene Fotos werden dabei nicht verändert.
 Die Suche nutzt Namen, Datei, Ordner, Datum und eingetragene Orte. Orte ohne Eintrag sind als „Ohne Ortsangabe“ gruppiert.
+
+## Nur neue Bilder
+Bekannte Pfade überspringt das Programm vor dem Einlesen. Auch bei einer geänderten Datei am selben Pfad bleibt der bisherige Eintrag bestehen. Kopien, Umbenennungen oder Verschiebungen unter einem neuen Pfad zählen als neu. Entfernte oder vorübergehend unerreichbare Bilder bleiben im Katalog. Ein abgebrochener Scan kann mit derselben Auswahl fortgesetzt werden.
+Ab 0.5.1 speichert die lokale Datenbank zusätzlich Gesichtsmerkmale neuer Gruppen, um spätere Aufnahmen zuzuordnen. In Version 0.5.0 gab es diese Merkmale noch nicht. Alte Gruppen bleiben erhalten, werden nicht nachträglich analysiert und können daher bei neuen Bildern erneut auftauchen.
