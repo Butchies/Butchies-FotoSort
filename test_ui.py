@@ -35,7 +35,7 @@ class DesktopTest(unittest.TestCase):
             app.processEvents()
             win.grab()
             self.assertEqual(len(win.view.hits),2)
-            self.assertTrue(win.view.rect().contains(win.bar.geometry()))
+            self.assertTrue(win.view.rect().contains(win.bar.geometry()), (win.view.rect(),win.bar.geometry()))
         win.step(1)
         self.assertFalse(win.view.pixmap().isNull())
         win.close()

@@ -174,8 +174,20 @@ class Canvas(QLabel):
     def resizeEvent(self,event):
         super().resizeEvent(event)
         if hasattr(self,'bar'):
-            self.bar.adjustSize()
-            self.bar.move((self.width()-self.bar.width())//2,self.height()-self.bar.height()-20)
+            self.place_bar()
+
+    def place_bar(self):
+        layout=self.bar.layout()
+        layout.invalidate()
+        layout.activate()
+        compact=self.width()<1070
+        self.window().question.setVisible(not compact)
+        layout.setSpacing(6 if compact else 14)
+        layout.activate()
+        size=layout.sizeHint()
+        width=min(size.width(),max(1,self.width()-8))
+        height=min(size.height(),max(1,self.height()-4))
+        self.bar.setGeometry(max(0,(self.width()-width)//2),max(0,self.height()-height-20),width,height)
 
 
 class Thumb(QStyledItemDelegate):
@@ -279,6 +291,7 @@ class Window(QWidget):
         self.view.bar=self.bar
         self.bar.setObjectName('bar')
         line=QHBoxLayout(self.bar)
+        line.setSizeConstraint(QLayout.SetNoConstraint)
         line.setContentsMargins(17,11,14,11)
         line.setSpacing(14)
         ok=QLabel()
@@ -363,6 +376,7 @@ class Window(QWidget):
             self.section.setVisible(self.width()>=1240)
             self.targetLabel.setVisible(self.width()>=1120)
             self.start.setText('Ordner scannen' if self.width()>1080 else 'Öffnen')
+            self.view.place_bar()
 
     def maximize(self):
         self.showNormal() if self.isMaximized() else self.showMaximized()
@@ -613,8 +627,7 @@ class Window(QWidget):
                 self.view.display(pix(preview(p)),[(g,rect,self.names.get(g,f'Person {g+1}')) for g,rect,_ in faces if self.small or min(rect[2:])>=36 or len(faces)==1])
             except Exception as e:
                 self.view.setText(str(e))
-        self.bar.adjustSize()
-        self.bar.move((self.view.width()-self.bar.width())//2,self.view.height()-self.bar.height()-20)
+        self.view.place_bar()
 
     def apply(self):
         for i in self.strip.selectedIndexes():
