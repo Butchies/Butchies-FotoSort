@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.1.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.2.0 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -27,3 +27,10 @@ Keine privaten Fotos, Gesichtsdaten oder Zugangsdaten einchecken.
 Dauerhafte Profile, Unsicherheitsprüfung, OCR, Sehenswürdigkeiten, Tagesabgleich,
 GPS-Ergänzung, RAW-Metadaten, vollständige Einstellungen, Duplikatvergleich nach Inhalt,
 individuelles Installerdesign und Windows-Abnahme. Webzugriff ist später geplant.
+
+## Fotostudio 0.2.0
+Die neun KI-generierten Beispielbilder zeigen den Einstieg und werden beim Scan entfernt.
+Mit Strg+O einen eigenen Ordner öffnen. Gesichtsrahmen anklicken oder Strg+E drücken.
+Kleine Gesichter unter 36 Pixeln in der Analyseansicht sind bei mehreren Treffern standardmäßig ausgeblendet und im Dialog verfügbar.
+Doppelklick aufs Foto blendet die Werkzeuge ein. Doppelklick auf die Titelleiste oder F11 maximiert das Fenster.
+Die Schieberegler oben öffnen die Einstellungen. Sortierung und Anzeige kleiner Gesichter werden lokal gespeichert.
