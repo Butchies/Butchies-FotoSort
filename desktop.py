@@ -1,6 +1,7 @@
 from contextlib import contextmanager, closing
 from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
+import videomedia
 import connections
 import nasimport
 from nasimport import linked
@@ -13,6 +14,8 @@ pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
 CONFIG=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'ButchiesFotoSort'/'preferences.json'
 def preview(p):
+    if p.suffix.lower() in VIDEOS:
+        return videomedia.read(p,True)
     if p.suffix.lower() in RAW:
         with rawpy.imread(str(p)) as raw:
             im = Image.fromarray(raw.postprocess(half_size=True))
@@ -31,6 +34,12 @@ def jpg(im):
 
 
 def metadata(p):
+    if p.suffix.lower() in VIDEOS:
+        try:
+            when,gps=videomedia.read(p)
+            return when.strftime('%d.%m.%Y') if when else '',gps
+        except (OSError,ValueError,StopIteration):
+            return '',''
     gps=day=''
     try:
         with Image.open(p) as f:
@@ -285,7 +294,7 @@ class Studio:
             file=folder/'settings.json'
             if not file.exists() and not (folder.parent/'A6500WiFiCopy'/'settings.json').exists():
                 with file.open('x',encoding='utf8') as f:
-                    json.dump(dict(destination=self.camera_info()['path'],language='de',auto_start=False),f)
+                    json.dump(dict(destination=self.camera_info()['path'],language='de',auto_start=False,include_video=True),f)
             subprocess.Popen([str(app)],cwd=app.parent)
         return ''
 
@@ -587,10 +596,10 @@ class Studio:
                     item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()[0])
                     path=self._files[index][0]
                     if ((exact or item.get('city')) and not item.get('gps') and not item.get('deleted')
-                            and path.suffix.lower() in ('.jpg','.jpeg')):
+                            and path.suffix.lower() in ({'.jpg','.jpeg'}|VIDEOS)):
                         todo.append((index,path,item))
             if not todo:
-                return dict(error='Keine geeigneten JPG-Dateien ohne GPS gefunden.')
+                return dict(error='Keine geeigneten JPGs oder Videos ohne GPS gefunden.')
             names=[] if exact else sorted({item['city'] for _,_,item in todo if not item.get('geo')})
             if names and not self._prefs['online']:
                 return dict(error='Für die Ortsmitte bitte die Online-Ortssuche in den Einstellungen aktivieren.')
@@ -606,7 +615,7 @@ class Studio:
             lines='\n'.join(f'{n}: '+(f'{p[0]:.4f}, {p[1]:.4f}' if p else 'nicht gefunden') for n,p in points.items())
             if exact:
                 lines=f'{exact[0]:.8f}, {exact[1]:.8f} · {len(indices)-len(todo)} übersprungen'
-            if not window.create_confirmation_dialog(NAME,f'GPS in {len(todo)} JPG-Originale schreiben?\n{lines}\nAufnahmedatum und Bild bleiben unverändert.'):
+            if not window.create_confirmation_dialog(NAME,f'GPS für {len(todo)} Dateien übernehmen? JPGs werden geändert, Video-GPS wird nur im Katalog gespeichert.\n{lines}\nAufnahmedatum und Bild bleiben unverändert.'):
                 return dict(written={})
             written={}
             failed=''
@@ -615,11 +624,14 @@ class Studio:
                 if not point:
                     continue
                 try:
-                    exifgps.write_gps(path,*point)
+                    if path.suffix.lower() in VIDEOS:
+                        item['gps']=videomedia.gps_text(*point)
+                    else:
+                        exifgps.write_gps(path,*point)
+                        item['gps']=metadata(path)[1]
                 except (OSError,ValueError,KeyError,struct.error) as exc:
                     failed=f'{path.name}: {exc}'
                     continue
-                item['gps']=metadata(path)[1]
                 if exact:
                     item.pop('suggest',None)
                     item['geo']=list(exact)
@@ -1309,7 +1321,7 @@ class Studio:
             with self._db() as db:
                 self._set_state(db,'nasImport',None)
 
-    def import_nas(self,source=None,dest=None,recursive=True,folder_mode=False,recognize=True,locations=True):
+    def import_nas(self,source=None,dest=None,recursive=True,folder_mode=False,recognize=True,locations=True,videos=True):
         if not self._locating.acquire(False):
             return dict(error='Bitte den Ortsabgleich abwarten.')
         if not self._busy.acquire(False):
@@ -1326,6 +1338,7 @@ class Studio:
                     source,dest,recursive,folder_mode=[saved[k] for k in ('source','dest','recursive','folder')]
                     recognize=saved.get('recognize',True)
                     locations=saved.get('locations',True)
+                    videos=saved.get('videos',False)
                 self._report('Eingangsordner prüfen',detail=source)
                 root=checked_folder(source,'Eingang').resolve(strict=True)
                 self._report('NAS-Verbindung prüfen',detail=dest)
@@ -1337,12 +1350,12 @@ class Studio:
                 if automatic and config!= {k:saved[k] for k in config}:
                     raise ValueError('Ordnerzuordnung geändert.')
                 marker=nas/'.butchies-fotosort-id'
-                if saved and all(saved.get(k)==v for k,v in config.items()):
+                if saved and saved.get('videos',False)==videos and all(saved.get(k)==v for k,v in config.items()):
                     if marker.read_text('ascii')!=saved['token']:
                         raise ValueError('NAS-Kennung geändert. Import gestoppt.')
                 else:
                     if not window.create_confirmation_dialog(NAME,
-                            'Bei jedem Start automatisch importieren?\nEingang: '+str(root)+
+                            ('Fotos und Videos' if videos else 'Nur Fotos')+' bei jedem Start automatisch importieren?\nEingang: '+str(root)+
                             (' (mit Unterordnern)' if recursive else ' (ohne Unterordner)')+
                             '\nHauptfotothek: '+str(nas)+'\nNach SHA-256-Prüfung werden die Quelldateien dauerhaft gelöscht, auch bei identischem Inhalt. Eine separate Sicherung wird empfohlen.'):
                         return dict(cancelled=True)
@@ -1351,7 +1364,7 @@ class Studio:
                             f.write(os.urandom(24).hex())
                 if self._stop.is_set():
                     return dict(message='Gestoppt')
-                config.update(recognize=bool(recognize),locations=bool(locations))
+                config.update(videos=bool(videos),recognize=bool(recognize),locations=bool(locations))
                 config['token']=marker.read_text('ascii')
                 if len(config['token'])!=48 or linked(marker):
                     raise ValueError('NAS-Kennung ungültig.')
@@ -1363,6 +1376,20 @@ class Studio:
                 known=dict(db.execute('SELECT key,name FROM places'))
                 details={}
                 source_folders={}
+                matching={}
+                if videos and not folder_mode:
+                    for raw_path,raw_data in db.execute('SELECT path,data FROM photos'):
+                        existing=Path(raw_path)
+                        if not existing.is_relative_to(nas) or archived_path(existing) or existing.suffix.lower() in VIDEOS:
+                            continue
+                        entry=json.loads(raw_data)
+                        if entry.get('deleted') or not entry.get('city') or not entry.get('day'):
+                            continue
+                        folder=existing.parent
+                        if folder.name.casefold()=='raw':
+                            folder=folder.parent
+                        matching.setdefault((entry['city'].strip().casefold(),entry['day']),set()).add(folder)
+
                 cities_cache=None
                 def city_for(point):
                     nonlocal cities_cache
@@ -1412,7 +1439,7 @@ class Studio:
                         lookup[out]=idx
                 def progress(msg):
                     window.evaluate_js("el('status').textContent="+json.dumps(msg))
-                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress,report=self._report)
+                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress,report=self._report,videos=videos,matching=matching)
                 self._files=[(Path(p),{f[0] for f in json.loads(d)['faces']}) for p,d in db.execute('SELECT path,data FROM photos ORDER BY id')]
             if not self._stop.is_set():
                 self._report('NAS-Fotothek aktualisieren')
@@ -1502,7 +1529,7 @@ class Studio:
                 try:
                     im=preview(p)
                     day,gps=metadata(p)
-                    row=dict(fresh=os.urandom(12).hex(),sourceRoot=str(root),name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
+                    row=dict(video=p.suffix.lower() in VIDEOS,fresh=os.urandom(12).hex(),sourceRoot=str(root),name=p.name,folder=str(p.parent.relative_to(root)) if p.parent!=root else root.name,
                              day=day,gps=gps,city='',faces=[])
                     if silent:
                         hint=db.execute('SELECT city,day FROM intake WHERE path=?',(str(p),)).fetchone()
@@ -1537,6 +1564,75 @@ class Studio:
             emit('applyPeople('+json.dumps(result)+')')
         return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'+(f' · {len(failed)} Ordner ohne Zugriff' if failed else '')
 
+    def assign_video(self,index,folder):
+        """Move one clip under a selected library folder, never replace an existing file."""
+        if not self._locating.acquire(False):
+            return dict(error='Bitte Ortsabgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte Scan abwarten.')
+        try:
+            if type(index) is not int or not 0<=index<len(self._files):
+                raise ValueError('Video nicht verfügbar.')
+            src,groups=self._files[index]
+            with self._db() as db:
+                row=db.execute('SELECT path,data FROM photos WHERE id=?',(index,)).fetchone()
+                if not row or Path(row[0])!=src:
+                    raise ValueError('Fotothek geändert.')
+                data=json.loads(row[1])
+                root=Path(data['sourceRoot']).resolve(strict=True)
+                parent=checked_folder(folder,'Zielordner').resolve(strict=True)
+                if parent.name.casefold()=='videos' and parent!=root:
+                    parent=parent.parent
+                dest=media_path(parent,src)
+                if (src.suffix.lower() not in VIDEOS or data.get('deleted') or src.resolve(strict=True)!=src
+                        or not src.is_relative_to(root) or not dest.is_relative_to(root) or archived_path(dest)
+                        or dest.resolve()!=dest or archived_path(src)):
+                    raise ValueError('Einen Ordner innerhalb der aktiven Fotothek wählen.')
+                if dest==src:
+                    return dict(error='Das Video ist bereits dort.')
+                if os.path.lexists(dest):
+                    raise ValueError('Im Ziel existiert bereits eine gleichnamige Datei.')
+                parts=parent.relative_to(root).parts
+                if len(parts)>=2 and re.fullmatch(r'\d{2}\.\d{2}\.\d{4}',parts[-1]):
+                    datetime.strptime(parts[-1],'%d.%m.%Y')
+                    data.update(day=parts[-1],city='' if parts[-2]=='Ohne Ort' else parts[-2])
+                    data.pop('suggest',None)
+                if not window.create_confirmation_dialog(NAME,
+                        f'Video verschieben?\n{src}\n→ {dest}\nKatalog · {data.get("city","")} {data.get("day","")}\nDas Video selbst bleibt unverändert.'):
+                    return {}
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                if dest.resolve()!=dest or os.path.lexists(dest):
+                    raise ValueError('Ziel hat sich geändert.')
+                data['folder']=str(dest.parent.relative_to(root))
+                db.execute('UPDATE photos SET path=?,data=? WHERE id=?',(str(dest),json.dumps(data),index))
+                src.rename(dest)
+                try:
+                    db.commit()
+                except Exception:
+                    if not os.path.lexists(src):
+                        dest.rename(src)
+                    raise
+            self._files[index]=(dest,groups)
+            return dict(changed={k:data[k] for k in ('folder','city','day')})
+        except (OSError,ValueError,KeyError) as exc:
+            return dict(error=str(exc))
+        finally:
+            self._busy.release()
+            self._locating.release()
+
+    def play_video(self,index):
+        if type(index) is not int or not 0<=index<len(self._files):
+            return 'Video nicht verfügbar.'
+        path=self._files[index][0]
+        try:
+            if path.suffix.lower() not in VIDEOS or not path.is_file() or path.resolve()!=path:
+                return 'Video nicht verfügbar.'
+            os.startfile(str(path))
+        except OSError:
+            return 'Bitte einen Windows-Videoplayer für dieses Format auswählen.'
+        return ''
+
     def home_photo(self,index):
         """Startseite ohne die Größenbegrenzung der Scan- und Filmstreifenbilder."""
         try:
@@ -1544,6 +1640,8 @@ class Studio:
                 return ''
             path=self._files[index][0]
             ext=path.suffix.lower()
+            if ext in VIDEOS:
+                return jpg(preview(path))
             if ext in ('.jpg','.jpeg','.png'):
                 mime='png' if ext=='.png' else 'jpeg'
                 data=path.read_bytes()
@@ -1660,9 +1758,7 @@ class Studio:
             out=target(root,path,city,day or '01.01.2000')
             if not day:
                 out=root/city.strip().rstrip('. ')/'Ohne Datum'
-                if path.suffix.lower() in RAW:
-                    out/='RAW'
-                out/=path.name
+                out=media_path(out,path)
             n=1
             base=out
             while out in taken or os.path.lexists(out):
@@ -1791,6 +1887,8 @@ class Studio:
             root=target(self._dest,Path('bild.jpg'),city,'01.01.2000').parent.parent
             for path,_ in rows:
                 out=root/event.name/path.relative_to(event)
+                if path.suffix.lower() in VIDEOS:
+                    out=media_path(out.parent,path)
                 if archived_path(out) or not out.resolve().is_relative_to(self._dest):
                     raise ValueError('Ungültiger Zielordner')
                 plan[path]=out
@@ -1826,7 +1924,7 @@ class Studio:
                         return 'Person benennen: '+p.name
                 for folder in folders:
                     if mode==2:
-                        out=(folder/'RAW' if p.suffix.lower() in RAW else folder)/p.name
+                        out=media_path(folder,p)
                     else:
                         # Fehlende Angaben brechen das Kopieren nicht mehr ab
                         if city.strip() and day.strip():
@@ -1834,7 +1932,7 @@ class Studio:
                         else:
                             place=target(folder,p,city or 'Ohne Ort','01.01.2000').relative_to(folder).parts[0]
                             out=folder/place/(day.strip() and datetime.strptime(day,'%d.%m.%Y').strftime('%d.%m.%Y') or 'Ohne Datum')
-                            out=(out/'RAW' if p.suffix.lower() in RAW else out)/p.name
+                            out=media_path(out,p)
                     if archived_path(out) or not out.resolve().is_relative_to(self._dest):
                         return 'Ungültiger Zielordner'
                     plan.add((p,out))
@@ -1883,6 +1981,9 @@ if __name__=='__main__':
                         break
                     try:
                         import tempfile
+                        if Path('smoke-video.mp4').is_file():
+                            assert preview(Path('smoke-video.mp4')).size==(160,120)
+                            assert metadata(Path('smoke-video.mp4'))[0]=='14.06.2024'
                         with tempfile.TemporaryDirectory() as test:
                             account=connections.Google(Path(test))
                             account.save('client',{'test':True})

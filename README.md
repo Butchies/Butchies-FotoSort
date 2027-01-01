@@ -1,5 +1,12 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.12.3 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.0 · Zielversion 1.0.0
+
+## 0.13.0 · Videos
+Unter **Scan & Ordner** für bereits eingerichtete NAS-Importe einmal „Videos importieren“ aktivieren und bestätigen. Der bestehende Löschauftrag für Fotos wird damit auch auf erfolgreich geprüfte Videodateien und bytegleiche Dubletten erweitert. Die Videoansicht zeigt auch im Hauptordner vorhandene Clips. Ein Doppelklick startet den Windows-Standardplayer.
+
+Der Scan berücksichtigt MP4, MOV, M4V, MTS, M2TS, AVI, MKV, WebM, 3GP, MPG und MPEG mit lesbarer Videospur. PyAV liest verfügbare Aufnahmezeit und eingebettete ISO-6709-Positionen. Videos liegen unter Ort / Datum / Videos. Stimmen Ort und Datum mit genau einem vorhandenen Fotoordner überein, erhält dieser den Video-Unterordner. Ereignisse und der gewählte Ordnermodus haben Vorrang. Bei fehlenden Angaben bleiben Ort oder Datum offen. Gesichts- und Schilderkennung beziehen sich auf das Vorschaubild.
+
+Rechtsklick auf ein Video → Video einem Ordner zuordnen. Das verschiebt die Datei nach Bestätigung innerhalb der Fotothek in den Videos-Unterordner. Bei einem Tagesordner werden Ort und Tag im Katalog übernommen. Alternativ Namen, Ort und Datum bearbeiten, Person markieren oder GPS über Google Maps im Katalog ergänzen. Video- und Audiospuren werden nicht verändert. Für Sony-WLAN in Camera Transfer die Videoübertragung einschalten.
  
 ## 0.12.3 · Neue Bilder und Importoptionen
 Unter Scan und Ordner Gesichter gruppieren und Orte zuordnen getrennt wählen. Die Einstellungen gelten für neue Aufnahmen. Ausgeblendete Profile erfordern weiterhin den Gesichtsabgleich. Bekannte GPS-Orte und der nächste verzeichnete Ort im Umkreis von fünf Kilometern dienen der Vorsortierung. Die Ortsnähe ist eine Schätzung. Ohne GPS werden lokale Vorschläge zur Bestätigung unter Einstellungen → Orte vorbereitet.

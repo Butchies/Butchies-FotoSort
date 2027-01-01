@@ -5,7 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from contextlib import contextmanager
-from fotosort import FORMATS, RAW, TRASH, target
+from fotosort import VIDEOS,media_path,FORMATS, RAW, TRASH, target
 
 
 def excluded(path):
@@ -115,13 +115,14 @@ def layout(root,src,nas,city,day,folder_mode):
     base=target(nas,Path('bild.jpg'),city or 'Ohne Ort',day or '01.01.2000').parent
     if event or folder_mode:
         event=event or chain[min(1,len(chain)-1)]
-        return base.parent/event.name/src.relative_to(event)
+        out=base.parent/event.name/src.relative_to(event)
+        return media_path(out.parent,src) if src.suffix.lower() in VIDEOS else out
     if not day:
         base=base.parent/'Ohne Datum'
-    return (base/'RAW' if src.suffix.lower() in RAW else base)/src.name
+    return media_path(base,src)
 
 
-def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None):
+def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None,videos=False,matching=None):
     check_roots(root,nas)
     db.execute('CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,sha TEXT)')
     index={}
@@ -131,6 +132,8 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
         for p in walk(parent,recurse,errors):
             if stop.is_set():
                 break
+            if parent==root and not (videos or copy_only) and p.suffix.lower() in VIDEOS:
+                continue
             if p.suffix.lower() in FORMATS and not linked(p) and not excluded(p):
                 yield p
     def stage(parent,recurse,title,phase):
@@ -191,6 +194,12 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
                 if folder_mode or any('hochzeit' in s.casefold() for s in [root.name,*p.parent.relative_to(root).parts]):
                     rel=dst.relative_to(nas)
                     dst=events.setdefault(rel.parts[1],dst.parents[len(rel.parts)-2])/Path(*rel.parts[1:])
+                elif p.suffix.lower() in VIDEOS and matching and city and day:
+                    options=matching.get((city.strip().casefold(),day),set())
+                    if len(options)==1:
+                        folder=next(iter(options))
+                        if folder.is_dir() and folder.resolve()==folder and folder.is_relative_to(nas):
+                            dst=media_path(folder,p)
                 if excluded(dst) or dst.resolve()!=dst or not dst.is_relative_to(nas):
                     raise ValueError('Ungültiger Zielordner')
                 dst=publish(p,dst,sha,stop)

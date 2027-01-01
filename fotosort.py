@@ -4,12 +4,13 @@ from datetime import datetime
 import shutil
 import re
 import cv2
+from videomedia import VIDEOS
 import numpy as np
 from PIL import Image, ImageOps
 
 NAME = "Butchies FotoSort"
 RAW = set(".nef .cr2 .cr3 .arw .dng .raf .orf .rw2".split())
-FORMATS = RAW | set(".jpg .jpeg .heic .png .tif .tiff".split())
+FORMATS = VIDEOS | RAW | set(".jpg .jpeg .heic .png .tif .tiff".split())
 MODELS = Path(__file__).resolve().parent / "models"
 
 
@@ -77,6 +78,14 @@ class Faces:
                        usable=score >= 0.8 and small >= 40 and sharp >= BLURRY)
 
 
+def media_path(folder,src):
+    if src.suffix.lower() in VIDEOS and folder.name.casefold()!='videos':
+        folder/='Videos'
+    elif src.suffix.lower() in RAW:
+        folder/='RAW'
+    return folder/src.name
+
+
 def target(root, src, place, day):
     place = place.strip().rstrip('. ')
     if (not place or re.search(r'[<>:"/\\|?*\x00-\x1f]',place)
@@ -84,9 +93,7 @@ def target(root, src, place, day):
         raise ValueError('Ungültiger Ortsname')
     day = datetime.strptime(day,'%d.%m.%Y').strftime('%d.%m.%Y')
     folder = root/place/day
-    if src.suffix.lower() in RAW:
-        folder /= 'RAW'
-    dest = folder/src.name
+    dest = media_path(folder,src)
     if not dest.resolve().is_relative_to(root.resolve()):
         raise ValueError('Ziel außerhalb des Ordners')
     return dest

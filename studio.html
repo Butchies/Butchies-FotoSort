@@ -162,6 +162,7 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 .photoCheck:checked:before{content:'✓';font:bold 14px/1 sans-serif}
 .photoCheck:indeterminate:before{content:'−';font:bold 15px/1 sans-serif}
 #form .choices{flex-wrap:wrap;gap:8px 14px;font-size:.95em}
+#grid .videoTile:before,#strip .videoTile:before{content:'▶';position:absolute;top:36%;left:50%;transform:translate(-50%,-50%);background:#102f39ca;color:white;border:1px solid #fff9;border-radius:50%;height:34px;width:34px;display:grid;place-items:center;pointer-events:none;z-index:1}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -175,13 +176,13 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 <div class="local"><span data-i="ok"></span> Lokale Fotoanalyse</div><button id="switchSetup" onclick="localOnly=!localOnly;home(true,true)"></button></div>
 <div id="form">
 <label for="source">Fotoordner </label><div class="row pathrow"><input id="source" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Fotos" oninput="folderInput()"><button class="picker" onclick="pick('source')" title="Fotoordner auswählen" data-i="folder">Durchsuchen</button></div>
-<div class="choices"><label><input id="recursive" type="checkbox" checked> Unterordner</label><label><input id="recognize" type="checkbox" checked> Gesichter gruppieren</label><label><input id="locations" type="checkbox" checked> Orte zuordnen</label></div>
+<div class="choices"><label><input id="recursive" type="checkbox" checked> Unterordner</label><label><input id="recognize" type="checkbox" checked> Gesichter gruppieren</label><label><input id="videos" type="checkbox" checked> Videos importieren</label><label><input id="locations" type="checkbox" checked> Orte zuordnen</label></div>
 <label for="dest">Zielordner <em>Optional</em></label><div class="row pathrow"><input id="dest" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Sortiert" oninput="folderInput()"><button class="picker" onclick="pick('dest')" title="Zielordner auswählen" data-i="folder">Durchsuchen</button></div>
 <label id="sortLabel">Sortierung beim Kopieren</label><select id="sortMode"><option>Ort → Datum</option><option>Person → Ort → Datum</option><option>Person</option><option>Ort → Ordner</option></select>
 <p id="safety">Beim Scan bleiben deine Originale unverändert.</p>
 <div class="row"><button id="backHome" hidden onclick="home(false)">Zurück</button><button id="launch" class="gold flex" onclick="beginScan()" disabled>Fotothek erstellen <span data-i="right"></span></button></div>
 </div></div></section>
-<main ondblclick="el('tools').hidden=false"><div id="viewer"><img id="photo" draggable="false"><div id="marks"></div></div><div id="viewerBar"><div id="zoomButtons"><button title="Verkleinern" onclick="zoomAt(.8)">−</button><span id="zoomText">1,00×</span><button title="Vergrößern" onclick="zoomAt(1.25)">+</button><button onclick="fitWindow()">Einpassen</button></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></div></main>
+<main ondblclick="el('tools').hidden=false"><div id="viewer"><img id="photo" draggable="false"><div id="marks"></div></div><div id="viewerBar"><div id="zoomButtons"><button id="playClip" hidden onclick="playClip(current)">▶ Abspielen</button><button title="Verkleinern" onclick="zoomAt(.8)">−</button><span id="zoomText">1,00×</span><button title="Vergrößern" onclick="zoomAt(1.25)">+</button><button onclick="fitWindow()">Einpassen</button></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></div></main>
 <div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
 <section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="renderGrid()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
 <dialog id="scanBox" aria-labelledby="scanTitle" onclose="el('scanBar').hidden=false">
@@ -353,7 +354,7 @@ async function refreshLibrary(){
 }
 function addPhoto(item){
  if(loading&&!item.faces.length&&item.analyzed&&(hidden.names.length||hidden.muted?.length)&&!restoring)item.pending=true
- let i=photos.length;photos.push(item);gridDirty=true;if(galleryOn&&section==="Fotos"&&!el("find").value){
+ let i=photos.length;photos.push(item);gridDirty=true;if(!item.video&&galleryOn&&section==="Fotos"&&!el("find").value){
  if(!i)grid.replaceChildren()
  if(isShown(i)){order.push(i);tile(i)};el("total").textContent=photos.length+" Bilder"
  }
@@ -374,6 +375,7 @@ async function select(i,e={}){
  el('tools').hidden=false
  el('question').textContent=photos[i].faces.length?'Erkannte Personen bestätigen?':'Ort und Datum prüfen'
  fitWindow()
+ el('playClip').hidden=!photos[i].video
  pic.src=photos[i].thumb
  let src=''
  try{src=await api.home_photo(i)}catch{}
@@ -578,7 +580,7 @@ function settings(tab=2){
  b.onclick=()=>{panel.replaceChildren();for(let x of nav.children)x.classList.toggle('active',x===b)
  if(i===0){toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',()=>{el('modal').close();edit()});action('Alles neu einscannen',()=>{el('modal').close();rescanAll()});action('Nur Personen neu scannen',()=>{el('modal').close();rebuildPeople()});peopleSettings()}
  if(i===1){toggle('Online-Ortssuche über OpenStreetMap (sendet GPS-Koordinaten oder Ortsnamen an Nominatim)','online');action('Orte aus GPS ergänzen',locatePlaces);make('p',panel,'GPS: '+(photos[current]?.gps||'–'));action('Ort und Datum bearbeiten',()=>{el('modal').close();edit()});aiSettings()}
- if(i===2){let sel=el('mode').cloneNode(true);sel.removeAttribute('id');sel.removeAttribute('onchange');sel.selectedIndex=prefs.mode;panel.append(sel);make('p',panel,'✓  JPG im Zielordner');make('p',panel,'RAW im Unterordner RAW. Bei Ereignissen bleibt die vorhandene Struktur erhalten. Hochzeit wird auch bei Ort → Datum zusammengehalten.');let ex=make('p',panel);ex.className='amber';sel.onchange=()=>{ex.textContent='Vorschau     '+['Jena / 14.06.2024 / RAW','Martin / Jena / 14.06.2024 / RAW','Martin / RAW','Jena / Hochzeit / Feier'][sel.selectedIndex]};sel.onchange();action('Speichern',()=>{el('mode').selectedIndex=sel.selectedIndex;savePrefs();el('modal').close()})}
+ if(i===2){let sel=el('mode').cloneNode(true);sel.removeAttribute('id');sel.removeAttribute('onchange');sel.selectedIndex=prefs.mode;panel.append(sel);make('p',panel,'✓  JPG im Zielordner');make('p',panel,'RAW im Unterordner RAW. Videos im Unterordner Videos. Bei Ereignissen bleibt die vorhandene Struktur erhalten. Hochzeit wird auch bei Ort → Datum zusammengehalten.');let ex=make('p',panel);ex.className='amber';sel.onchange=()=>{ex.textContent='Vorschau     '+['Jena / 14.06.2024 / RAW','Martin / Jena / 14.06.2024 / RAW','Martin / RAW','Jena / Hochzeit / Feier'][sel.selectedIndex]};sel.onchange();action('Speichern',()=>{el('mode').selectedIndex=sel.selectedIndex;savePrefs();el('modal').close()})}
  if(i===3)targetSettings()
  if(i===5)appearance()
  if(i===6)connectionsPanel()
@@ -631,6 +633,7 @@ async function acknowledge(ids){
  }catch{notice('Neu-Markierung konnte nicht gespeichert werden.')}
 }
 function checkable(b,ids){
+ if(ids.length===1&&photos[ids[0]]?.video)b.classList.add('videoTile')
  b.photoIds=ids;b.classList.add('checkable')
  const cb=make('input',b);cb.type='checkbox';cb.className='photoCheck'
  cb.setAttribute('aria-label',ids.length===1?'Foto auswählen':ids.length+' Fotos auswählen')
@@ -651,7 +654,7 @@ function markSelection(){
  for(const i of recentSelection)if(!selected.has(i)&&strip.children[i])paintCheck(strip.children[i])
  for(const i of selected)if(strip.children[i])paintCheck(strip.children[i])
  recentSelection=new Set(selected)
- el('total').textContent=order.length+' Fotos · '+selected.size+' gewählt'
+ el('total').textContent=order.length+(section==='Videos'?' Videos · ':' Medien · ')+selected.size+' gewählt'
 }
 // Nur sichtbare Startbilder laden. Gleichzeitige Karten desselben Fotos teilen eine Anfrage.
 const visiblePhotos=new Map(),homeQueue=new Set(),pendingPhotos=new Set()
@@ -724,7 +727,7 @@ function tile(i){
   }else select(i,e)
   acknowledge([...selected])
  }
- b.ondblclick=()=>toggleGallery(false)
+ b.ondblclick=()=>photos[i].video?playClip(i):toggleGallery(false)
 }
 function toggleGallery(value=!galleryOn){
  if(setup)return
@@ -990,9 +993,9 @@ function mapGps(ids){
  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
  ids=ids.filter(isShown)
  if(!ids.length)return notice('Keine sichtbaren Fotos.')
- const valid=ids.filter(i=>!photos[i].gps&&/\.jpe?g$/i.test(photos[i].name))
+ const valid=ids.filter(i=>!photos[i].gps&&(photos[i].video||/\.jpe?g$/i.test(photos[i].name)))
  dialog('Google Maps · GPS übernehmen')
- make('p',panel,valid.length+' von '+ids.length+' Fotos sind JPGs ohne GPS. Vorhandenes GPS, RAW und andere Formate werden übersprungen.')
+ make('p',panel,valid.length+' von '+ids.length+' Dateien ohne GPS. Bei Videos wird der Standort im Katalog gespeichert. Bei JPGs wird er in die Datei geschrieben.')
  const query=field('Kartensuche',photos[ids[0]].city)
  make('p',panel,'Beim Öffnen geht nur der Suchtext an Google Maps. Rechtsklick auf den gewünschten Punkt, dann oben auf die Koordinaten klicken. Zurück in FotoSort die Koordinaten einfügen.')
  const maps=make('button',panel,'Google Maps öffnen ↗')
@@ -1002,14 +1005,14 @@ function mapGps(ids){
  const check=make('button',panel,'Punkt in Google Maps prüfen ↗')
  const city=field('Ortsname (optional)','');city.maxLength=160;city.placeholder='Leer lassen, um vorhandene Ortsnamen zu behalten'
  const msg=make('p',panel)
- const save=action('GPS in JPGs schreiben …',async()=>{
+ const save=action('GPS übernehmen …',async()=>{
   save.disabled=true;busy=true
   try{
    const r=await api.add_gps(valid,point.value.trim(),city.value.trim())
    const done=Object.entries(r.written||{})
    for(const [k,v] of done){photos[k].gps=v;if(city.value.trim())photos[k].city=city.value.trim()}
    if(!done.length){msg.textContent=r.error||'Keine Änderungen.';return}
-   el('modal').close();await refreshLibrary();notice(done.length+' JPGs aktualisiert. '+(r.error||''))
+   el('modal').close();await refreshLibrary();notice(done.length+' Dateien aktualisiert. '+(r.error||''))
   }finally{busy=false;save.disabled=!valid.length}
  })
  check.onclick=()=>api.open_maps(point.value.trim())
@@ -1030,6 +1033,19 @@ function sortGroups(a,b){
  if(section==='Personen'&&!['name','desc'].includes(sort))return b[1].n-a[1].n
  const name=g=>section==='Ordner'?shortFolder(g[0]):g[1].name
  return sort==='original'?0:(sort==='desc'?-1:1)*natural(name(a),name(b))
+}
+async function assignVideo(i){
+ const folder=await api.choose_folder()
+ if(!folder)return
+ const r=await api.assign_video(i,folder)
+ if(r.error)return notice(r.error)
+ if(r.changed){
+  Object.assign(photos[i],r.changed)
+  await refreshLibrary();notice('Video zugeordnet · '+r.changed.folder)
+ }
+}
+function playClip(i){
+ if(isShown(i)&&photos[i].video)api.play_video(i).then(notice)
 }
 function showMenu(e){
  if(setup||el('modal').open||e.target.closest('input,select'))return
@@ -1077,9 +1093,13 @@ function showMenu(e){
   item('Ordner ausblenden …','',()=>hideEvent(folder,+target.dataset.anchor))
   item('Ort für Ordner zuordnen','',()=>assignLocation(photos.map((_,i)=>i).filter(i=>photos[i].folder===folder),folder))
  }else if(current>=0){
-  item(galleryOn?'Foto anzeigen':'Galerie öffnen','G',()=>toggleGallery())
+  item(galleryOn?(photos[current].video?'Vorschaubild anzeigen':'Foto anzeigen'):'Galerie öffnen','G',()=>toggleGallery())
   const markedIndex=current
-  item('Foto umbenennen …','',()=>renameEntry(markedIndex,false))
+  if(photos[markedIndex].video){
+   item('Video abspielen','',()=>playClip(markedIndex))
+   item('Video einem Ordner zuordnen …','',()=>assignVideo(markedIndex))
+  }
+  item(photos[markedIndex].video?'Video umbenennen …':'Foto umbenennen …','',()=>renameEntry(markedIndex,false))
   if(photos[markedIndex].day)item('Tag benennen …','',()=>titleDate(photos[markedIndex].day))
   if(section==='Ordner')item('Ordner umbenennen …','',()=>renameEntry(markedIndex,true))
   item('GPS für Auswahl · Google Maps …','',()=>mapGps([...selected]))
@@ -1089,18 +1109,18 @@ function showMenu(e){
   if(selected.size>1)item('Ort für Auswahl zuordnen','',()=>assignLocation([...selected]))
   if(section==='Ordner'&&album!==null)item('Ort für Ordner zuordnen','',()=>assignLocation(photos.map((_,i)=>i).filter(i=>photos[i].folder===album),album))
   item('Namen, Ort und Datum','Strg+E',()=>edit())
-  item('Bildinformationen','I',information)
+  item(photos[markedIndex].video?'Videoinformationen':'Bildinformationen','I',information)
   {
    item('Im Explorer zeigen','',()=>api.file_info(current,true))
    item('Dateipfad kopieren','',async()=>{let file=await api.file_info(current,false);let input=make('textarea',document.body);input.value=file.path;input.select();let ok=document.execCommand('copy');input.remove();notice(ok?'Pfad kopiert':'Kopieren fehlgeschlagen')})
    item('Auswahl kopieren …','',copyFiles)
    item('Auswahl ausblenden …','',()=>archiveSelection([...selected],section==='Personen'&&album?+album.slice(1):null))
    item('Löschen (Papierkorb)','',deletePhotos)
-   item('Ort als GPS in Datei eintragen','',addGps)
+   if(!photos[markedIndex].video)item('Ort als GPS in Datei eintragen','',addGps)
   }
   make('hr',menu)
   item('Alle auswählen','Strg+A',selectAll)
-  item('Nur dieses Bild auswählen','',()=>select(current))
+  item('Nur diese Datei auswählen','',()=>select(current))
   item('Vorschau vergrößern','Strg +',()=>changeSize(prefs.size+20))
   item('Vorschau verkleinern','Strg −',()=>changeSize(prefs.size-20))
   make('hr',menu)
@@ -1116,7 +1136,7 @@ function showMenu(e){
 }
 async function information(){
  let p=photos[current];if(!p)return
- dialog('Bildinformationen')
+ dialog(p.video?'Videoinformationen':'Bildinformationen')
  make('b',panel,p.name)
  {let f=await api.file_info(current,false);make('p',panel,f.path);make('p',panel,(f.size/1048576).toFixed(2)+' MB')}
  for(let info of ['Aufnahmedatum: '+(p.day||'–'),'Ort: '+(p.city||'–'),'GPS: '+(p.gps||'–'),'Gesichter: '+p.faces.length])make('p',panel,info)
@@ -1295,7 +1315,7 @@ async function sonyPanel(area){
  if(!sony.isConnected)return
  make('b',sony,info.installed?'Camera Transfer · installiert':'Camera Transfer fehlt')
  make('p',sony,'Beide Kameras einzeln einrichten. Kamera und PC mit demselben Router verbinden. In Camera Transfer „WLAN“ wählen und bei Bedarf die Sony-USB-Kopplung in den Einstellungen ausführen.')
- make('p',sony,'α6000 → Drahtlos → An Comp. senden · RX100 II → An Computer senden. Für JPG und RAW den Heimnetzmodus wählen. Die direkte Smartphone-Übertragung liefert JPEG. Die Funktion ist für diese Modelle noch nicht praktisch bestätigt.')
+ make('p',sony,'α6000 → Drahtlos → An Comp. senden · RX100 II → An Computer senden. Für JPG und RAW den Heimnetzmodus wählen. Die direkte Smartphone-Übertragung liefert JPEG. Für Clips in Camera Transfer auch Videos aktivieren. Die Funktion ist für diese Modelle noch nicht praktisch bestätigt.')
  function btn(text,key){
   const button=make('button',sony,text)
   button.onclick=async()=>notice(await api.camera_open(key))
@@ -1435,7 +1455,7 @@ function nasMode(){
  el('switchSetup').textContent=on?'Nur lokale Fotothek einrichten':'Zur NAS-Einrichtung'
  el('intro').querySelector('h1').textContent=on?'NAS-Fotothek':prefs.source?'Fotothek ergänzen':'Lokale Fotothek'
  el('intro').querySelector('p').textContent=on?'Bei jedem Start gleicht FotoSort den Scanordner mit dem NAS ab. Neue Fotos werden automatisch einsortiert. Die Galerie verwendet die Bilder auf dem NAS.':'Fotos direkt im gewählten Ordner ansehen und verwalten.'
- el('locations').parentElement.hidden=!on
+ el('locations').parentElement.hidden=!on;el('videos').parentElement.hidden=!on
  if(on&&(hidden.names.length||hidden.muted?.length))el('intro').querySelector('p').textContent+=' Zum Schutz ausgeblendeter Personen bleibt der Gesichtsabgleich aktiv.'
  el('source').placeholder=on?'Ordner für neue Bilder':'Fotoordner'
  el('dest').placeholder=on?String.raw`\\NAS\Fotos`:'Optionaler Kopierordner'
@@ -1504,7 +1524,7 @@ async function runNas(auto){
  return withProgress('NAS-Import',()=>nasWork(auto))
 }
 async function nasWork(auto){
- const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3,el('recognize').checked,el('locations').checked)
+ const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3,el('recognize').checked,el('locations').checked,el('videos').checked)
  if(r.cancelled&&!auto)return
  Object.assign(prefs,await api.init())
  if(!auto&&!prefs.nasImport)return r.error||r.message
@@ -1523,6 +1543,7 @@ function home(value,keep=false){
  if(value){
   source=prefs.source||'';dest=el('path').value||prefs.dest||''
   el('recursive').checked=prefs.recursive!==false;el('recognize').checked=prefs.recognize!==false
+  el('videos').checked=prefs.nasImport?!!prefs.nasImport.videos:true
   el('locations').checked=prefs.nasImport?.locations!==false
   if(prefs.nasImport)el('recognize').checked=prefs.nasImport.recognize!==false
   el('sortMode').selectedIndex=prefs.mode
@@ -1594,7 +1615,7 @@ async function start(){
  variants.forEach((v,i)=>make('option',picker,v).value=i)
  picker.value=prefs.startPage;picker.onchange=()=>chooseHome(+picker.value)
  grid.className=el('viewStyle').value=prefs.gridStyle
- for(let [name,sym] of [['Startseite','photo'],['Fotos','photo'],['Monatsalben','folder'],['Tage','photo'],['Personen','people'],['Orte','pin'],['Ordner','folder']]){
+ for(let [name,sym] of [['Startseite','photo'],['Fotos','photo'],['Videos','photo'],['Monatsalben','folder'],['Tage','photo'],['Personen','people'],['Orte','pin'],['Ordner','folder']]){
   let b=make('button',el('rail'),name);b.dataset.section=name;b.insertAdjacentHTML('afterbegin',icon(sym));b.onclick=()=>switchSection(name)
  }
  const google=make('button',el('rail'),'Google Fotos');google.onclick=googlePhotos
@@ -1650,16 +1671,17 @@ function renderGrid(){
  let terms=searchText(el('find').value).trim().split(/\s+/)
  order=photos.map((_,i)=>i).filter(isShown).filter(i=>section==='Personen'||!inOwn(i)).filter(i=>{
   let p=photos[i]
+  if(section==="Videos"&&!p.video||section==="Fotos"&&p.video)return false
   let haystack=searchText([p.name,p.folder,dateLabel(p.day),p.city,...p.faces.map(f=>names[f[0]]||'Person '+(f[0]+1))].join(' '))
   return terms.every(term=>haystack.includes(term))
  })
  homeObserver.disconnect();visiblePhotos.clear();homeQueue.clear()
  grid.replaceChildren()
- const grouped=section!=='Fotos'&&section!=='Startseite'&&album===null
+ const grouped=section!=='Videos'&&section!=='Fotos'&&section!=='Startseite'&&album===null
  for(const option of el('sort').options)option.hidden=grouped?['city','folder','gps','type'].includes(option.value):option.value==='count'
  if(el('sort').selectedOptions[0].hidden)el('sort').value='date'
  let buckets=new Map()
- if(section!=='Fotos'&&section!=='Startseite'){
+ if(section!=='Videos'&&section!=='Fotos'&&section!=='Startseite'){
   if(album===null){
    for(let i of order)for(let [key,name,face] of groupsFor(photos[i])){
     if(!buckets.has(key))buckets.set(key,{name,face,i,n:0,ids:[]})

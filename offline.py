@@ -103,9 +103,12 @@ class Signs:
 def taken(path):
     """Aufnahmezeitpunkt mit Uhrzeit oder None."""
     try:
+        import videomedia
+        if path.suffix.lower() in videomedia.VIDEOS:
+            return videomedia.read(path)[0]
         with Image.open(path) as f:
             return datetime.strptime(f.getexif().get_ifd(34665)[36867][:19], '%Y:%m:%d %H:%M:%S')
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, StopIteration):
         return None
 
 
