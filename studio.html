@@ -135,6 +135,14 @@ button:hover,select:hover,header button:hover,button.flat:hover,#menu button:hov
 .markBox.existing{border-color:white;box-shadow:0 0 0 1px #123}
 .markBox small{color:white;background:#00666d;padding:2px;white-space:nowrap}
 #body article:has(.markStage){max-height:72vh}
+main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none}
+#photo{object-fit:contain;transform-origin:center;pointer-events:none}
+#viewerBar,#zoomButtons{display:flex;align-items:center;justify-content:center;gap:8px;color:white}
+#viewerBar{background:#16191c;padding:4px 8px;flex-wrap:wrap}
+#viewerBar #tools{position:static;transform:none;padding:0;border:none;box-shadow:none;background:none;gap:6px}
+#viewerBar button{padding:7px 10px}#zoomButtons button{background:#252a30;color:white;border:1px solid #49515b}
+#zoomText{font-variant-numeric:tabular-nums;min-width:4em;text-align:center}
+@media(max-width:1300px){#viewerBar #question,#viewerBar .divider{display:none}}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -154,7 +162,7 @@ button:hover,select:hover,header button:hover,button.flat:hover,#menu button:hov
 <p id="safety">Beim Scan bleiben deine Originale unverändert.</p>
 <div class="row"><button id="backHome" hidden onclick="home(false)">Zurück</button><button id="launch" class="gold flex" onclick="beginScan()" disabled>Fotothek erstellen <span data-i="right"></span></button></div>
 </div></div></section>
-<main ondblclick="el('tools').hidden=false"><img id="photo"><div id="marks"></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></main>
+<main ondblclick="el('tools').hidden=false"><div id="viewer"><img id="photo" draggable="false"><div id="marks"></div></div><div id="viewerBar"><div id="zoomButtons"><button title="Verkleinern" onclick="zoomAt(.8)">−</button><span id="zoomText">1,00×</span><button title="Vergrößern" onclick="zoomAt(1.25)">+</button><button onclick="fitWindow()">Einpassen</button></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></div></main>
 <div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
 <section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="renderGrid()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
 <dialog id="modal"><h2><span data-i="gear" class="amber"></span><span id="title"></span><button class="flat" data-i="x" onclick="el('modal').close()"></button></h2><div id="body"><nav></nav><article></article></div></dialog><div id="notice" hidden></div>
@@ -334,23 +342,94 @@ async function select(i,e={}){
  strip.children[i].scrollIntoView({block:'nearest',inline:'nearest'})
  el('tools').hidden=false
  el('question').textContent=photos[i].faces.length?'Erkannte Personen bestätigen?':'Ort und Datum prüfen'
- let src=await api.photo(i)
+ fitWindow()
+ pic.src=photos[i].thumb
+ let src=''
+ try{src=await api.home_photo(i)}catch{}
+
  if(ticket!==serial)return
- pic.style.objectFit=prefs.fit||'contain'
+ pic.style.objectFit='contain'
  if(!src)notice("Original nicht erreichbar. Ordner oder NAS prüfen.");pic.src=src||photos[i].thumb;pic.title=photos[i].name;draw()
 }
+const viewer=el('viewer')
+let zoom=1,panX=0,panY=0,drag=null,drawFrame=0
+function fitWindow(){
+ zoom=1;panX=panY=0;drag=null
+ paintView()
+}
+function fittedSize(w,h,iw,ih,magnification){
+ const scale=Math.min(w/iw,h/ih)*magnification
+ return [iw*scale,ih*scale]
+}
+function bounds(){
+ const w=viewer.clientWidth,h=viewer.clientHeight
+ const item=photos[current]
+ if(!w||!h||!item)return
+ const iw=pic.naturalWidth||item.w,ih=pic.naturalHeight||item.h
+ if(!iw||!ih)return
+ const [width,height]=fittedSize(w,h,iw,ih,zoom)
+ const limit=(v,d)=>Math.min(Math.max(0,d),Math.max(-Math.max(0,d),v))
+ panX=limit(panX,(width-w)/2);panY=limit(panY,(height-h)/2)
+ return {width,height,left:(w-width)/2+panX,top:(h-height)/2+panY}
+}
+function paintView(){
+ if(drawFrame)return
+ drawFrame=requestAnimationFrame(()=>{drawFrame=0;draw()})
+}
+function zoomAt(factor,x=0,y=0){
+ const previous=zoom
+ zoom=Math.max(1,Math.min(16,zoom*factor))
+ panX=x-(x-panX)*zoom/previous
+ panY=y-(y-panY)*zoom/previous
+ bounds();paintView()
+}
+viewer.addEventListener('wheel',e=>{
+ if(!e.deltaY||galleryOn||setup||el('modal').open)return
+ e.preventDefault();e.stopPropagation()
+ const r=viewer.getBoundingClientRect()
+ const delta=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?120:1)
+ zoomAt(Math.exp(-Math.max(-240,Math.min(240,delta))*.002),e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)
+},{passive:false})
+viewer.onpointerdown=e=>{
+ if(zoom<=1||e.button!==0||e.target.closest('.box'))return
+ viewer.setPointerCapture(e.pointerId)
+ drag={id:e.pointerId,x:e.clientX-panX,y:e.clientY-panY}
+}
+viewer.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return
+ panX=e.clientX-drag.x;panY=e.clientY-drag.y;bounds();paintView()
+}
+viewer.onlostpointercapture=()=>{drag=null}
+viewer.ondblclick=e=>{if(!e.target.closest('.box'))fitWindow()}
+new ResizeObserver(fitWindow).observe(viewer)
+pic.onload=paintView
+pic.onerror=()=>{
+ const preview=photos[current]?.thumb
+ if(pic.hasAttribute('src')&&preview&&pic.getAttribute('src')!==preview){
+  pic.src=preview;notice('Original nicht lesbar. Vorschau wird angezeigt.')
+ }
+}
 function draw(){
- let item=photos[current];el('marks').replaceChildren();if(!item)return
- let {w,h,faces}=item,s=(prefs.fit==='cover'?Math.max:Math.min)(pic.width/w,pic.height/h)
- for(let [g,x,y,a,b,q,manual] of faces){
- if(!manual&&!prefs.small&&faces.length>1&&Math.min(a,b)<36)continue
- let box=make('div',el('marks'));box.className='box'
- Object.assign(box.style,{left:((pic.width-w*s)/2+x*s)+'px',top:((pic.height-h*s)/2+y*s)+'px',width:a*s+'px',height:b*s+'px'})
- let label=make('span',box,names[g]||'Person '+(g+1));label.className='tag'
- if(box.offsetTop+box.offsetHeight+32>pic.height)label.style.top='0'
- if(box.offsetLeft+label.offsetWidth>pic.width){label.style.left='auto';label.style.right='0'}
- box.onclick=()=>edit(g)
- }}
+ const item=photos[current],marks=el('marks')
+ marks.replaceChildren()
+ const r=bounds()
+ if(!r)return
+ pic.style.transform='translate('+panX+'px,'+panY+'px) scale('+zoom+')'
+ viewer.style.cursor=zoom>1?'grab':'default'
+ el('zoomText').textContent=zoom.toFixed(2).replace('.',',')+'×'
+ for(const [g,x,y,a,b,q,manual] of item.faces){
+  if(!manual&&!prefs.small&&item.faces.length>1&&Math.min(a,b)<36)continue
+  const left=r.left+x*r.width/item.w,top=r.top+y*r.height/item.h
+  const width=a*r.width/item.w,height=b*r.height/item.h
+  if(left+width<0||top+height<0||left>viewer.clientWidth||top>viewer.clientHeight)continue
+  const box=make('div',marks);box.className='box'
+  Object.assign(box.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'})
+  const label=make('span',box,names[g]||'Person '+(g+1));label.className='tag'
+  if(top+height+32>viewer.clientHeight)label.style.top='0'
+  if(left+label.offsetWidth>viewer.clientWidth){label.style.left='auto';label.style.right='0'}
+  box.onclick=()=>edit(g)
+ }
+}
 function step(n){
  if(galleryOn)return select(order[order.indexOf(current)+n])
  let i=current+n;while(photos[i]&&!isShown(i))i+=n
@@ -493,7 +572,7 @@ function layoutPhotos(){
  document.body.style.gridTemplateRows='clamp(52px,6.6vh,80px) 1fr '+Math.round(Math.min(innerHeight*.23,Math.max(76,actual*.64+22)))+'px clamp(70px,10vh,108px)'
  refreshFit()
 }
-function refreshFit(){pic.style.objectFit=prefs.fit||'contain';draw()}
+function refreshFit(){pic.style.objectFit='contain';draw()}
 function markSelection(){
  for(let b of grid.querySelectorAll("[data-i]"))b.classList.toggle('picked',selected.has(+b.dataset.i))
  el('total').textContent=order.length+' Fotos · '+selected.size+' gewählt'
@@ -1065,6 +1144,7 @@ function appearance(){
  const line=make('label',panel),cb=make('input',line);cb.type='checkbox';cb.checked=prefs.adaptive;line.append('An Fensterbreite anpassen')
  cb.onchange=()=>{prefs.adaptive=cb.checked;layoutPhotos();savePrefs()}
  make('p',panel,'Bei automatischer Anpassung werden die Bilder gleichmäßig auf ganze Spalten verteilt. Die Vorschau im Filmstreifen wächst mit.')
+ make('p',panel,'Galeriekacheln · Einzelbilder passen sich immer an das Fenster an. Mausrad zum Zoomen, Ziehen zum Verschieben, Doppelklick zum Einpassen.')
  let fit=make('select',panel)
  for(let [value,label] of [['contain','Ganzes Foto einpassen'],['cover','Fläche füllen (Beschnitt)']])make('option',fit,label).value=value
  fit.value=prefs.fit
@@ -1085,8 +1165,10 @@ document.addEventListener('wheel',e=>{
 },{passive:false})
 document.addEventListener('keydown',e=>{
  if(setup||el('modal').open||e.target.matches('input,select'))return
+ if(e.key==='Escape'&&!galleryOn&&zoom>1&&menu.hidden){fitWindow();return}
  if(e.key==='Escape'){if(!menu.hidden)menu.hidden=true;else if(galleryOn)toggleGallery(false)}
  if(e.ctrlKey&&e.key==='a'){e.preventDefault();selectAll()}
+ if(!galleryOn&&['+','=','-','0'].includes(e.key)){e.preventDefault();if(e.key==='0')fitWindow();else zoomAt(e.key==='-' ? 0.8 : 1.25);return}
  if(e.ctrlKey&&['+','=','-'].includes(e.key)){e.preventDefault();changeSize(prefs.size+(e.key==='-'?-20:20))}
  if(!e.ctrlKey&&!e.altKey&&e.key==='g')toggleGallery()
  if(!e.ctrlKey&&e.key==='i')information()
@@ -1304,6 +1386,11 @@ function renderGrid(){
  gridDirty=false;markSelection();layoutPhotos()
 }
 function studioCheck(){
+ const portrait=fittedSize(1200,600,600,1800,1)
+ const landscape=fittedSize(900,600,1800,600,1)
+ const enlarged=fittedSize(900,600,1800,600,2)
+ if(portrait[0]!==200||portrait[1]!==600||landscape[0]!==900||landscape[1]!==300||enlarged[0]!==1800)return false
+
  const sourceField=el('source'),destField=el('dest')
  const unc=String.raw`\\NAS\Meine Fotos`
  sourceField.value=unc;destField.value=unc+' 2';folderInput()

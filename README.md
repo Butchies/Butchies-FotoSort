@@ -1,5 +1,5 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.10.4 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.10.5 · Zielversion 1.0.0
 
 ## Bedienung
 Ordner oder eingebundenes NAS auswählen. Der Scan durchsucht Unterordner lokal.
@@ -106,3 +106,6 @@ Rechtsklick auf ausgewählte Fotos → Auswahl ausblenden. Als Ablage stehen unt
 Rechtsklick auf eine Ordnerkachel oder ein Foto zum Umbenennen des Originals. Der Scan-Stamm ist geschützt. Der vollständige Ordnerpfad erscheint beim Darüberfahren. Rechtsklick auf ein Datum unter Fotos oder Tage für einen eigenen Titel, die Ortszuordnung oder GPS. Tagesnamen gelten für dasselbe Datum in der Fotothek und verändern kein EXIF-Datum.
 
 GPS für Auswahl, Ordner oder Tag öffnet einen Dialog. Google Maps im Browser starten, Rechtsklick auf den Punkt, oben die Koordinaten anklicken. Zurück in FotoSort „Koordinaten aus Zwischenablage einfügen“ wählen oder Strg+V drücken. FotoSort sendet beim Öffnen der Karte den eingegebenen Suchtext an Google, bei der optionalen Punktprüfung die Koordinaten. Erst nach Bestätigung werden JPG-Originale ohne GPS bearbeitet. Für RAW und bestehende GPS-Einträge wird nichts geschrieben.
+
+## 0.10.5 • Einzelbild
+Die Einzelbildansicht lädt das Original und passt es beim Öffnen, Foto- und Fensterwechsel vollständig in den verfügbaren Bereich ein. Mausrad über dem Bild zum Zoomen, linke Maustaste zum Verschieben. „Einpassen“, Doppelklick, 0 oder Escape im Zoom stellen die Gesamtansicht wieder her. Die Anzeige 1,00× bezieht sich auf das eingepasste Bild. Der Filmstreifen behält seine eigene Scrollfunktion.
