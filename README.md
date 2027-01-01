@@ -74,5 +74,5 @@ Rechtsklick auf Fotos: „Löschen“ verschiebt sie in `_FotoSort_Papierkorb` n
 Fotos mit GPS-Daten erhalten den Ortsnamen über OpenStreetMap (dafür werden die Koordinaten übertragen). Von Hand eingetragene Orte bleiben. Kartendaten © OpenStreetMap-Mitwirkende.
 Rechtsklick: „Daten neu abgleichen“ liest Datum und GPS neu und sucht neue Fotos. „Ort als GPS in Datei eintragen“ schreibt die Ortsmitte in JPG-Dateien ohne GPS; Bild, Aufnahmedatum und übrige Angaben bleiben.
 
-## Ort per KI (Google Cloud Vision)
-Eigenen API-Schlüssel unter Einstellungen → Orte eintragen (nie ins Repository). Nur Fotos ohne GPS und ohne Ort, ohne ausgeblendete Personen, werden verkleinert und ohne Metadaten gesendet. Höchstens 1000 je Monat. Vorschläge gelten erst nach Bestätigung.
+## Ort per KI (offline)
+Für Fotos ohne GPS: Gebäude (Vergleich mit eigenen Fotos, deren Ort bekannt ist), Ortsschilder (RapidOCR und GeoNames, CC BY 4.0) und Aufnahmezeit (3 Stunden). Vorschläge gelten erst nach Bestätigung. Unbekannte Sehenswürdigkeiten ohne eigenes Vergleichsfoto werden nicht erkannt.

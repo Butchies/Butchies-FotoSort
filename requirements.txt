@@ -4,3 +4,6 @@ Pillow>=11
 numpy<2.3
 rawpy
 pillow-heif
+rapidocr>=3.4
+onnxruntime
+geonamescache>=3

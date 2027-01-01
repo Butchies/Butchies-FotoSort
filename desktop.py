@@ -3,7 +3,7 @@ from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
 import rawpy
 import pillow_heif
-import updates, frame, places, time, exifgps, struct, vision
+import updates, frame, places, time, exifgps, struct, offline
 from shares import server_only, list_shares
 pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
@@ -292,77 +292,73 @@ class Studio:
     def _set_state(self,db,key,value):
         db.execute('INSERT OR REPLACE INTO state VALUES (?,?)',(key,json.dumps(value)))
 
-    def has_key(self):
-        with self._db() as db:
-            return bool(self._state(db,'vision_key',''))
-
-    def set_key(self,key):
-        with self._db() as db:
-            self._set_state(db,'vision_key',vision.seal(key.strip()) if key.strip() else '')
-        return {}
-
     def ai_places(self):
-        """Fotos ohne GPS und ohne Ort an Google Vision schicken; Ergebnis sind nur Vorschläge."""
+        """Orte für Fotos ohne GPS offline bestimmen; Ergebnis sind nur Vorschläge."""
         if not self._busy.acquire(False):
             return dict(error='Bitte laufenden Vorgang abwarten.')
         try:
             self._stop.clear()
-            month=datetime.now().strftime('%Y-%m')
             with self._db() as db:
-                sealed=self._state(db,'vision_key','')
-                if not sealed:
-                    return dict(error='Bitte zuerst unter Einstellungen → Orte deinen API-Schlüssel eintragen.')
-                used=self._state(db,'vision_used',{}).get(month,0)
                 names=self._state(db,'names',{})
                 private=set(self._hidden(db)['names'])
                 rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
-            todo=[(i,p,item) for i,p,item in rows
-                  if not (item.get('deleted') or item.get('gps') or item.get('city') or item.get('ai_checked'))
-                  and not any(names.get(str(f[0]),'').strip().lower() in private for f in item['faces'])]
-            todo=todo[:max(0,vision.MONTHLY-used)]
+            rows=[r for r in rows if not r[2].get('deleted')]
+            todo=[r for r in rows if not (r[2].get('gps') or r[2].get('city') or r[2].get('suggest'))]
             error=''
-            if todo and window.create_confirmation_dialog(NAME,f'{len(todo)} Foto(s) ohne GPS verkleinert an Google Cloud Vision senden?\nDiesen Monat schon gesendet: {used} von {vision.MONTHLY} (Grenze der Gratismenge).'):
-                key=vision.unseal(sealed)
-                signs={}
+            if todo:
+                def status(text):
+                    window.evaluate_js("el('status').textContent="+json.dumps(text))
+                def load(path,item):
+                    image=preview(path)
+                    return image,offline.features(image,[f[1:5] for f in item['faces']],item['w'])
+                buildings=offline.Buildings()
+                times=[]
+                per_city={}
+                status('Lerne bekannte Orte …')
+                for idx,path,item in rows:
+                    if self._stop.is_set():
+                        break
+                    if not item.get('city'):
+                        continue
+                    point=places.coordinates(item.get('gps'))
+                    value=(item['city'],list(point) if point else item.get('geo'),item['name'])
+                    when=offline.taken(path)
+                    if when:
+                        times.append((when,value))
+                    # höchstens 40 Vergleichsbilder je Ort
+                    if per_city.get(item['city'],0)<40:
+                        try:
+                            buildings.add(value,load(path,item)[1])
+                            per_city[item['city']]=per_city.get(item['city'],0)+1
+                        except Exception:
+                            pass
+                try:
+                    signs=offline.Signs()
+                except Exception as exc:
+                    signs=None
+                    error=f'Schilder lesen nicht möglich: {exc}'
                 for number,(idx,path,item) in enumerate(todo):
                     if self._stop.is_set():
                         break
+                    status(f'Orte {number+1} / {len(todo)}')
                     try:
                         if metadata(path)[1]:     # hat inzwischen GPS
                             continue
-                        picture=jpg(preview(path)).split(',',1)[1]
+                        image,found=load(path,item)
+                        suggest=None
+                        hit=buildings.find(found)
+                        if hit:
+                            suggest=dict(city=hit[0],geo=hit[1],why='Gebäude wie auf '+hit[2])
+                        if not suggest and signs and (hit:=signs.find(image)):
+                            suggest=dict(city=hit[0],geo=hit[1],why='Schild: '+hit[2])
+                        if not suggest and (hit:=offline.nearest_in_time(offline.taken(path),times)):
+                            suggest=dict(city=hit[0],geo=hit[1],why='Zeit: kurz bei '+hit[2])
                     except Exception:
                         continue
-                    try:
-                        result=vision.annotate(picture,key)
-                    except (OSError,ValueError,KeyError) as exc:
-                        error=f'Google Vision: {exc}'
-                        break
-                    used+=1
-                    item['ai_checked']=True
-                    mark=vision.landmark(result)
-                    try:
-                        if mark:
-                            time.sleep(1.1)
-                            city=places.lookup(mark[1],mark[2])
-                            if city:
-                                item['suggest']=dict(city=city,why='Gebäude: '+mark[0],geo=[mark[1],mark[2]])
-                        else:
-                            for line in vision.sign_lines(result):
-                                if line not in signs:
-                                    time.sleep(1.1)
-                                    signs[line]=places.settlement(line)
-                                if signs[line]:
-                                    item['suggest']=dict(city=signs[line],why='Schild: '+line)
-                                    break
-                    except (OSError,ValueError) as exc:
-                        error=f'Orte konnten nicht abgefragt werden: {exc}'
-                    with self._db() as db:
-                        db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
-                        counts=self._state(db,'vision_used',{})
-                        counts[month]=used
-                        self._set_state(db,'vision_used',counts)
-                    window.evaluate_js(f"el('status').textContent='KI-Orte {number+1} / {len(todo)}'")
+                    if suggest:
+                        item['suggest']=suggest
+                        with self._db() as db:
+                            db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
             with self._db() as db:
                 open_items=[(i,json.loads(d)) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')]
             suggestions=[dict(index=i,name=d['name'],thumb=d['thumb'],city=d['suggest']['city'],why=d['suggest']['why'])
@@ -868,6 +864,14 @@ if __name__=='__main__':
                         break
                     if not window.evaluate_js('studioCheck()'):
                         Path('smoke-error.txt').write_text('Gallery test failed')
+                        break
+                    try:
+                        from PIL import ImageDraw, ImageFont
+                        sign=Image.new('RGB',(900,300),(240,200,0))
+                        ImageDraw.Draw(sign).text((60,70),'Weimar',font=ImageFont.load_default(size=110),fill='black')
+                        assert offline.Signs().find(sign)[0]=='Weimar'
+                    except Exception as exc:
+                        Path('smoke-error.txt').write_text('Offline OCR test failed: '+repr(exc))
                         break
                     Path('smoke.ok').write_text('WebView2 / rounded frame / gallery '+updates.VERSION)
                     break
