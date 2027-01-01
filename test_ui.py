@@ -92,7 +92,7 @@ class TestStudio(unittest.TestCase):
                     second=sub/'Bild.jpg'
                     second.write_bytes(first.read_bytes())
                     self.assertIn('1 neu',app.scan(str(source),'',True,False))
-                    preview_mock.assert_called_once_with(second)
+                    preview_mock.assert_called_once_with(second.resolve())
                     first.unlink()
                     self.assertIn('0 neu',app.scan(str(source),'',True,False))
                     self.assertEqual(preview_mock.call_count,1)
