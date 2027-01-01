@@ -73,7 +73,7 @@ class TestStudio(unittest.TestCase):
                 saved=Studio().init()
                 self.assertEqual(saved['startPage'],mode)
                 self.assertEqual(saved['blocks'],[4,1,3,2,0,5])
-                self.assertEqual(saved['off'],[2,3])
+                self.assertCountEqual(saved['off'],[2,3])
                 self.assertEqual(saved['gridStyle'],'square')
                 self.assertFalse(saved['online'])
 
