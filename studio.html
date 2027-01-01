@@ -117,7 +117,9 @@ function notice(t){if(!t)return;el('notice').textContent=t;el('notice').hidden=f
 window.onunhandledrejection=e=>notice(String(e.reason))
 function control(action){return api.control(action).then(notice)}
 function make(tag,parent,text=''){let e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
-let covers={},hidden={names:[],set:false,unlocked:false}
+let covers={},hidden={names:[],set:false,unlocked:false},own=[]
+// Personen mit eigenem Ordner erscheinen nicht mehr in der normalen Galerie
+function inOwn(i){return photos[i].faces.some(f=>own.includes((names[f[0]]||'').trim().toLowerCase()))}
 function isShown(i){
  const p=photos[i]
  if(!p||p.deleted)return false
@@ -143,11 +145,16 @@ async function resyncData(){
  try{
   const result=await api.resync()
   if(result.error)return notice(result.error)
+  if(result.stopped)return notice('Abgebrochen')
   for(const [i,data] of Object.entries(result.photos))if(photos[i])Object.assign(photos[i],data)
   message=Object.keys(result.photos).length+' aktualisiert · '+result.missing+' nicht erreichbar'
-  if(prefs.source){const scanned=await api.scan(prefs.source,el('path').value||'',prefs.recursive!==false,prefs.recognize!==false);message+=' · '+scanned}
+  if(prefs.source){
+   const scanned=await api.scan(prefs.source,el('path').value||'',prefs.recursive!==false,prefs.recognize!==false);message+=' · '+scanned
+   if(scanned.startsWith('Gestoppt'))return notice(scanned)
+  }
  }finally{busy=false;loading=false;openButton();el('status').textContent=photos.length+' Fotos'}
  await refreshLibrary();notice(message);await locatePlaces()
+ return true
 }
 async function aiPlaces(){
  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
@@ -174,8 +181,52 @@ function aiSettings(){
  make('p',panel,'Ort ohne GPS bestimmen: komplett auf diesem PC. Erkennt Ortsschilder, Gebäude von deinen Fotos mit bekanntem Ort und die Aufnahmezeit.')
  action('Orte per KI bestimmen',()=>{el('modal').close();aiPlaces()})
 }
+function personProperties(id){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ dialog('Eigenschaften')
+ const input=field('Name',names[id]||'')
+ const line=make('label',panel),cb=make('input',line);cb.type='checkbox'
+ cb.checked=own.includes((names[id]||'').trim().toLowerCase())
+ line.append('Eigener Ordner: Bilder aus der normalen Galerie herausnehmen')
+ // Name speichern; bei gleichem Namen werden die Gruppen vereint
+ const save=async()=>{
+  const name=input.value.trim(),old=(names[id]||'').trim()
+  if(cb.checked&&!name){notice('Bitte zuerst einen Namen eintragen.');return null}
+  if(old&&old.toLowerCase()!==name.toLowerCase())await api.set_own_folder(old,false)
+  names[id]=name
+  const result=await api.annotate(names,[]);const target=result.map[id]??id
+  remap(result)
+  if(name)await api.set_own_folder(name,cb.checked)
+  await refreshLibrary();return target
+ }
+ action('Speichern',async()=>{if(await save()!==null)el('modal').close()})
+ action('Ordner auf dem Laufwerk erstellen (Kopie)',async()=>{
+  const name=input.value.trim();if(!name)return notice('Bitte zuerst einen Namen eintragen.')
+  const person=await save();if(person===null)return
+  el('modal').close()
+  if(!el('path').value.trim()){if(!await destination())return}
+  else if(!await setTarget(el('path').value,notice))return
+  const mine=photos.map((_,i)=>i).filter(i=>isShown(i)&&photos[i].faces.some(f=>f[0]===person))
+  busy=true;el('open').textContent='Stopp'
+  try{notice(await api.export(mine.map(i=>[i,photos[i].city,photos[i].day]),{[person]:name},1))}
+  finally{busy=false;openButton()}
+ })
+ make('p',panel,'Auf dem Laufwerk entsteht im Zielordner: Name / Ort / Datum. Die Originale bleiben, wo sie sind.')
+}
+// Alles neu: Dateien lesen, GPS-Orte, Personen neu, danach Fotos ohne GPS
+async function rescanAll(){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ dialog('Alles neu einscannen')
+ make('p',panel,'Die Personenliste wird gelöscht und neu aufgebaut, vergebene Namen bleiben. Datum und GPS werden neu aus den Dateien gelesen, neue Fotos gesucht und am Ende Orte für Fotos ohne GPS vorgeschlagen. Bei vielen Fotos dauert das lange.')
+ action('Jetzt starten',async()=>{
+  el('modal').close()
+  if(!await resyncData())return
+  if(!await rebuildPeople())return
+  await aiPlaces()
+ })
+}
 async function refreshLibrary(){
- covers=await api.covers();hidden=await api.hidden()
+ covers=await api.covers();hidden=await api.hidden();own=await api.own_folders()
  Array.from(strip.children).forEach((b,i)=>b.hidden=!isShown(i))
  if(current>=0&&!isShown(current)){current=photos.findIndex((_,i)=>isShown(i));selected.clear();if(current>=0)selected.add(current);pic.removeAttribute('src');el('marks').replaceChildren()}
  gridDirty=true;if(galleryOn)renderGrid();else if(current>=0)select(current,{keep:true})
@@ -328,7 +379,7 @@ function settings(tab=2){
  ;['Personen','Orte','Ordner und Formate','Speichern','Updates','Darstellung'].forEach((label,i)=>{
  let b=make('button',nav,label);b.insertAdjacentHTML('afterbegin',icon(['photo','pen','folder','copy','refresh','photo'][i]))
  b.onclick=()=>{panel.replaceChildren();for(let x of nav.children)x.classList.toggle('active',x===b)
- if(i===0){toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',()=>{el('modal').close();edit()});action('Doppelte Personen zusammenführen',()=>{el('modal').close();mergePeople()});action('Alle Personen neu erkennen (dauert)',()=>{el('modal').close();rebuildPeople()})}
+ if(i===0){toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',()=>{el('modal').close();edit()});action('Doppelte Personen zusammenführen',()=>{el('modal').close();mergePeople()});action('Alle Personen neu erkennen (dauert)',()=>{el('modal').close();rebuildPeople()});action('Alles neu einscannen',()=>{el('modal').close();rescanAll()})}
  if(i===1){make('p',panel,'GPS: '+(photos[current]?.gps||'–'));action('Ort und Datum bearbeiten',()=>{el('modal').close();edit()});aiSettings()}
  if(i===2){let sel=el('mode').cloneNode(true);sel.removeAttribute('id');sel.removeAttribute('onchange');sel.selectedIndex=prefs.mode;panel.append(sel);make('p',panel,'✓  JPG im Zielordner');make('p',panel,'✓  RAW im Unterordner RAW');let ex=make('p',panel);ex.className='amber';sel.onchange=()=>{ex.textContent='Vorschau     '+['Jena / 14.06.2024 / RAW','Martin / Jena / 14.06.2024 / RAW','Martin / RAW'][sel.selectedIndex]};sel.onchange();action('Speichern',()=>{el('mode').selectedIndex=sel.selectedIndex;savePrefs();el('modal').close()})}
  if(i===3)targetSettings()
@@ -436,6 +487,7 @@ async function rebuildPeople(){
   if(result.error)return notice(result.error)
   for(const [i,data] of Object.entries(result.photos))if(photos[i])Object.assign(photos[i],data)
   names=result.names;album=null;await refreshLibrary();notice('Personen neu erkannt')
+  return true
  }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
 }
 function showMenu(e){
@@ -447,6 +499,7 @@ function showMenu(e){
   const add=(label,fn)=>{let b=make('button',menu,label);b.onclick=()=>{menu.hidden=true;fn()}}
   if(hidden.names.includes((names[id]||'').trim().toLowerCase()))add('Wieder einblenden',()=>unhidePerson(id))
   else add('Person ausblenden (Passwort)',()=>hidePerson(id))
+  add('Eigenschaften (Name, eigener Ordner)',()=>personProperties(id))
   add('Keine Person – entfernen',async()=>{remap(await api.ignore(id));await refreshLibrary()})
   menu.hidden=false
   menu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-menu.offsetWidth-6))+'px'
@@ -659,7 +712,7 @@ function albumTile(key,group){
 function renderGrid(){
  if(!galleryOn)return
  let query=el('find').value.trim().toLocaleLowerCase('de')
- order=photos.map((_,i)=>i).filter(isShown).filter(i=>{
+ order=photos.map((_,i)=>i).filter(isShown).filter(i=>section==='Personen'||!inOwn(i)).filter(i=>{
   let p=photos[i]
   return [p.name,p.folder,p.day,p.city,...p.faces.map(f=>names[f[0]]||'Person '+(f[0]+1))].join(' ').toLocaleLowerCase('de').includes(query)
  })
@@ -681,6 +734,21 @@ function renderGrid(){
   order=order.filter(i=>groupsFor(photos[i]).some(g=>g[0]===album))
   let back=make('button',grid,'‹  '+section+'   /   '+(section==='Personen'?names[album.slice(1)]||'Person '+(+album.slice(1)+1):album));back.className='crumb'
   back.onclick=()=>switchSection(section)
+  if(section==='Personen'){const p=make('button',grid,'Eigenschaften');p.className='crumb';p.onclick=()=>personProperties(+album.slice(1))}
+ }
+ if(section==='Personen'&&album!==null){
+  // Personenordner: nach Ort, darin nach Datum (neueste zuerst)
+  const place=i=>photos[i].city||'Ohne Ort',day=i=>photos[i].day.split('.').reverse().join('')
+  order.sort((a,b)=>place(a).localeCompare(place(b),'de')||day(b).localeCompare(day(a)))
+  let head=null
+  for(let i of order){
+   const title=place(i)+' · '+(photos[i].day||'Ohne Datum')
+   if(title!==head){make('h3',grid,title);head=title}
+   tile(i)
+  }
+  let shown=new Set(order);selected=new Set([...selected].filter(i=>shown.has(i)))
+  if(!shown.has(current))current=selected.values().next().value??-1
+  gridDirty=false;markSelection();layoutPhotos();return
  }
  const key=el('sort').value
  if(key==='name')order.sort((a,b)=>photos[a].name.localeCompare(photos[b].name,'de',{numeric:true}))

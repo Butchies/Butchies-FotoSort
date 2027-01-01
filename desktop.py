@@ -236,7 +236,7 @@ class Studio:
                     changed[idx]=new
                 if number%50==0:
                     window.evaluate_js(f"el('status').textContent='Abgleich {number+1} / {len(rows)}'")
-            return dict(photos=changed,missing=missing)
+            return dict(photos=changed,missing=missing,stopped=self._stop.is_set())
         finally:
             self._busy.release()
 
@@ -431,6 +431,20 @@ class Studio:
     def _wait_idle(self):
         while self._busy.locked():
             time.sleep(.5)
+
+    def own_folders(self):
+        with self._db() as db:
+            return self._state(db,'own',[])
+
+    def set_own_folder(self,name,enabled):
+        name=name.strip().lower()
+        if not name:
+            return dict(error='Bitte der Person zuerst einen Namen geben.')
+        with self._db() as db:
+            names=set(self._state(db,'own',[]))
+            names.add(name) if enabled else names.discard(name)
+            self._set_state(db,'own',sorted(names))
+        return {}
 
     def covers(self):
         with self._db() as db:
@@ -818,7 +832,13 @@ class Studio:
                     if mode==2:
                         out=(folder/'RAW' if p.suffix.lower() in RAW else folder)/p.name
                     else:
-                        out=target(folder,p,city,day)
+                        # Fehlende Angaben brechen das Kopieren nicht mehr ab
+                        if city.strip() and day.strip():
+                            out=target(folder,p,city,day)
+                        else:
+                            place=target(folder,p,city or 'Ohne Ort','01.01.2000').relative_to(folder).parts[0]
+                            out=folder/place/(day.strip() and datetime.strptime(day,'%d.%m.%Y').strftime('%d.%m.%Y') or 'Ohne Datum')
+                            out=(out/'RAW' if p.suffix.lower() in RAW else out)/p.name
                     if not out.resolve().is_relative_to(self._dest):
                         raise ValueError('Ungültiger Zielordner')
                     plan.add((p,out))

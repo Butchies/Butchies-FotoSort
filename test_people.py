@@ -77,3 +77,23 @@ class TestManage(unittest.TestCase):
                 self.assertEqual(app.trash([0])['removed'], [0])
                 self.assertTrue((source/'_FotoSort_Papierkorb'/'a.jpg').is_file())
                 self.assertIn('0 neu', app.scan(str(source), '', True, False))
+
+
+class TestOwnFolder(unittest.TestCase):
+    def test_copy_without_place_or_date(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            (root/'F').mkdir()
+            (root/'Z').mkdir()
+            Image.new('RGB', (64, 64)).save(root/'F'/'a.jpg')
+            with patch.object(desktop, 'CONFIG', root/'p.json'), patch.object(desktop, 'window', Mock(), create=True):
+                app = desktop.Studio()
+                app.scan(str(root/'F'), str(root/'Z'), True, False)
+                app._files = [(app._files[0][0], {0})]
+                self.assertIn('1 kopiert', app.export([[0, '', '']], {'0': 'Anna'}, 1))
+                self.assertTrue((root/'Z'/'Anna'/'Ohne Ort'/'Ohne Datum'/'a.jpg').is_file())
+                self.assertEqual(app.set_own_folder('Anna', True), {})
+                self.assertEqual(app.own_folders(), ['anna'])
+                app.set_own_folder('Anna', False)
+                self.assertEqual(app.own_folders(), [])
