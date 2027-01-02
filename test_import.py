@@ -133,7 +133,7 @@ class ImportTests(unittest.TestCase):
         self.start()
         self.assertIn('error',self.app.organize_nas([0,1],'Ausgeblendet'))
         desktop.window.create_confirmation_dialog.return_value=False
-        self.assertTrue(self.app.organize_nas([0,1],'Reise')['cancelled'])
+        self.assertTrue(self.app.organize_nas([0,1],'Reise · 31.12.2025 bis 03.01.2026')['cancelled'])
         desktop.window.create_confirmation_dialog.return_value=True
         rename=Path.rename
         def fail(p,dst):
@@ -141,16 +141,16 @@ class ImportTests(unittest.TestCase):
                 raise OSError('Netzwerk')
             return rename(p,dst)
         with patch.object(Path,'rename',fail):
-            self.assertIn('error',self.app.organize_nas([0,1],'Reise'))
+            self.assertIn('error',self.app.organize_nas([0,1],'Reise · 31.12.2025 bis 03.01.2026'))
         self.assertTrue(a.exists() and b.exists())
         original={a.read_bytes(),b.read_bytes()}
-        r=self.app.organize_nas([0,1],'Reise')
+        r=self.app.organize_nas([0,1],'Reise · 31.12.2025 bis 03.01.2026')
         self.assertIn('changed',r,r)
-        self.assertEqual(original,{p.read_bytes() for p in (self.nas/'Reise').glob('*.jpg')})
+        self.assertEqual(original,{p.read_bytes() for p in (self.nas/'Reise · 31.12.2025 bis 03.01.2026').glob('*.jpg')})
         again=desktop.Studio()
         again.init()
         again.restore_library()
-        self.assertTrue(all(p.parent==self.nas/'Reise' for p,_ in again._files))
+        self.assertTrue(all(p.parent==self.nas/'Reise · 31.12.2025 bis 03.01.2026' for p,_ in again._files))
 
     def test_nas_order_and_future_import(self):
         self.photo(self.nas/'Jena'/'01.01.2027'/'a.jpg')

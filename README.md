@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.9 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.10 · Zielversion 1.0.0
+
+## 0.13.10 · Namensvorschläge beim Zusammenführen auf dem NAS
+Ordner auswählen und einen Vorschlag mit Ort, mehreren Orten oder eigenem Namen wählen. Von und Bis stammen aus den gültigen Aufnahmedaten der Auswahl und können für den Ordnernamen angepasst werden. Bei einem Tag erscheint das Datum einmal. Fehlende Angaben werden kenntlich gemacht. Die Vorschau zeigt den Zielpfad vor der Bestätigung.
 
 ## 0.13.9 · Personenordner und Musiksortierung
 In Ordner einen oder mehrere Ordner anhaken und per Rechtsklick einer Person zuordnen. Die aktuell sichtbaren Dateien der jeweiligen Ordner erhalten eine Profilzuordnung ohne Gesichtsrahmen. Bestehende Gesichter und Originalpfade bleiben erhalten. Keine automatische Zuordnung späterer Neuzugänge.

@@ -900,11 +900,35 @@ async function organizeNas(ids=null,label='',destination=null){
   })
  }finally{busy=false}
 }
+function mergeSummary(ids){
+ const dates=new Set(),places=new Map()
+ let missing=0
+ for(const i of ids){
+  const {day,city}=photos[i],place=(city||'').trim()
+  if(place&&!/^ohne ort(sangabe)?$|^unbekannt$/i.test(place)){
+   const key=place.toLocaleLowerCase('de')
+   if(!places.has(key))places.set(key,{place,count:0})
+   places.get(key).count++
+  }
+  const iso=(day||'').split('.').reverse().join('-')
+  if(/^\d{4}-\d\d-\d\d$/.test(iso)&&Number.isFinite(Date.parse(iso))&&new Date(iso).toISOString().startsWith(iso))dates.add(iso)
+  else missing++
+ }
+ const sorted=[...dates].sort()
+ return {cities:[...places.values()].sort((a,b)=>b.count-a.count||a.place.localeCompare(b.place,'de')).map(x=>x.place),
+         first:sorted[0]||'',last:sorted.at(-1)||'',missing}
+}
 function mergeNas(anchor){
  dialog('Ordner auf dem NAS zusammenführen')
- const input=field('Gemeinsamer Ordner','')
- input.placeholder='z. B. Urlaub 2026'
- make('p',panel,'Ziel unter '+prefs.nasImport.dest+'. Ausgewählte Medien werden verschoben. RAW und Videos bleiben getrennt. Orte und Aufnahmedaten bleiben erhalten.')
+ const mode=choiceField('Namensvorschlag',[],'')
+ const input=field('Eigener Name','')
+ input.placeholder='z. B. Sommerurlaub'
+ const range=make('div',panel);range.className='row'
+ const from=field('Von',''),to=field('Bis','')
+ for(const d of [from,to]){d.type='date';range.append(d.parentNode)}
+ const preview=make('strong',panel);preview.style.cssText='display:block;overflow-wrap:anywhere'
+ preview.setAttribute('aria-live','polite')
+ make('p',panel,'Nur der Ordnername ändert sich durch die Datumsauswahl. RAW und Videos bleiben getrennt. Verschoben wird erst nach Bestätigung.')
  const choices=new Map()
  for(let i=0;i<photos.length;i++)if(isShown(i)&&!inOwn(i)){
   const key=photos[i].folder
@@ -913,20 +937,48 @@ function mergeNas(anchor){
  }
  const items=[]
  const msg=make('p',panel)
- const run=action('Verschieben prüfen …',()=>organizeNas(chosen(),input.value))
- function chosen(){return items.filter(([cb])=>cb.checked).flatMap(([,ids])=>ids)}
+ let ids=[],label='',summary,n=0
+ const run=action('Verschieben prüfen …',()=>organizeNas(ids,label))
+ function render(){
+  const fmt=d=>d.split('-').reverse().join('.')
+  const span=[...new Set([from.value,to.value].filter(Boolean))].map(fmt).join(' bis ')||'Ohne Datum'
+  const cities=summary.cities
+  const area=cities.length>3||cities.join(' + ').length>100?cities.length+' Orte':cities.join(' + ')||'Ohne Ort'
+  const opts=new Map([['auto',area+' · '+span],['first',span+' · '+area]])
+  if(cities.length>1)for(const city of cities)opts.set('city:'+city,city+' · '+span)
+  opts.set('date',span)
+  opts.set('custom','Eigener Name · '+span)
+  const prior=mode.value
+  mode.replaceChildren()
+  for(const [key,title] of opts)make('option',mode,title).value=key
+  mode.value=opts.has(prior)?prior:'auto'
+  const custom=mode.value==='custom'
+  input.parentNode.style.display=custom?'flex':'none'
+  const name=input.value.trim()
+  label=custom?(name.endsWith(span)?name:[name,span].filter(Boolean).join(' · ')):opts.get(mode.value)
+  const error=from.value&&to.value&&from.value>to.value?'Das Enddatum liegt vor dem Beginn.':
+   custom&&!name?'Bitte einen eigenen Namen eingeben.':
+   /[<>:"/\\|?*]/.test(label)||label.length>255?'Ungültiger Ordnername. Bitte einen anderen Namen wählen.':''
+  preview.textContent=error||prefs.nasImport.dest.replace(/[\\/]+$/,'')+'\\'+label
+  msg.textContent=n+' Ordner · '+ids.length+' Medien'+(summary.missing?' · '+summary.missing+' ohne gültiges Aufnahmedatum':'')
+  run.disabled=n<2||!!error
+ }
  function update(){
-  const n=items.filter(([cb])=>cb.checked).length
-  msg.textContent=n+' Ordner · '+chosen().length+' Medien'
-  run.disabled=n<2||!input.value.trim()
+  const checked=items.filter(([cb])=>cb.checked)
+  n=checked.length;ids=checked.flatMap(([,group])=>group)
+  summary=mergeSummary(ids)
+  from.value=summary.first;to.value=summary.last
+  render()
  }
- for(const [key,ids] of [...choices].sort(([a],[b])=>a.localeCompare(b,'de'))){
+ for(const [key,group] of [...choices].sort(([a],[b])=>a.localeCompare(b,'de'))){
   const line=make('label',panel),cb=make('input',line);cb.type='checkbox'
-  cb.checked=key===anchor||(explicitSelection&&ids.every(i=>selected.has(i)))
-  cb.onchange=update;items.push([cb,ids])
-  line.append(key+' · '+folderCaption(ids)+' · '+ids.length)
+  cb.checked=key===anchor||(explicitSelection&&group.every(i=>selected.has(i)))
+  cb.onchange=update;items.push([cb,group])
+  line.append(key+' · '+folderCaption(group)+' · '+group.length)
  }
- input.oninput=update;update();input.focus()
+ mode.onchange=()=>{render();if(mode.value==='custom')input.focus()}
+ from.onchange=to.onchange=input.oninput=render
+ update();mode.focus()
 }
 function targetSettings(){
  if(prefs.nasImport){
@@ -1061,7 +1113,7 @@ function musicSettings(){
   action('Musikordner hinzufügen …',async()=>{el('modal').close();await musicCall('import');settings(7)})
  })
 }
-function musicPick(label,options,value){
+function choiceField(label,options,value){
  const row=make('label',panel,label),s=make('select',row)
  s.style.cssText='flex:1;min-width:0'
  for(const [k,v] of options)make('option',s,v).value=k
@@ -1088,19 +1140,19 @@ function musicEdit(id){
  fields.date.type='date'
  for(const [k,n] of Object.entries({lyrics:'Songtext',prompt:'Suno-Prompt',notes:'Notizen'}))fields[k]=musicText(n,p[k])
  const options=k=>[['','Automatisch'],...musicFiles(id).filter(([,a])=>k.includes(a.kind)).map(([key,a])=>[key,a.name])]
- fields.cover=musicPick('Titelbild',options(['Cover']),p.cover)
- fields.main=musicPick('Hauptversion',options(['Videos','Audio']),p.main)
+ fields.cover=choiceField('Titelbild',options(['Cover']),p.cover)
+ fields.main=choiceField('Hauptversion',options(['Videos','Audio']),p.main)
  musicSave('project',()=>({id,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))}))
 }
 function trackEdit(key){
  const a=musicData.assets[key]
  dialog('Datei zuordnen');make('p',panel,a.name)
  if(musicData.projects[a.hint])make('p',panel,'Vorschlag aus Cover oder Audio · '+musicData.projects[a.hint].title)
- const target=musicPick('Projekt',Object.entries(musicData.projects).map(([id,p])=>[id,p.title]),a.project)
+ const target=choiceField('Projekt',Object.entries(musicData.projects).map(([id,p])=>[id,p.title]),a.project)
  make('p',panel,[a.layout,a.ocr&&'Covertext · '+a.ocr,a.ocrFailed&&'Covertext nicht lesbar',a.manual&&'Manuell festgelegt'].filter(Boolean).join(' · '))
- const lang=musicPick('Sprache',['Offen','DE','EN','DE+EN','Instrumental','Andere'].map(n=>[n,n]),a.lang||'Offen')
+ const lang=choiceField('Sprache',['Offen','DE','EN','DE+EN','Instrumental','Andere'].map(n=>[n,n]),a.lang||'Offen')
  const version=field('Version',a.version)
- const platform=musicPick('Plattform',[['','Original'],...mChannels.map(n=>[n,n])],a.platform)
+ const platform=choiceField('Plattform',[['','Original'],...mChannels.map(n=>[n,n])],a.platform)
  musicSave('asset',()=>({id:target.value,key,lang:lang.value,version:version.value,platform:platform.value}))
  action('Im Explorer zeigen',()=>musicCall('show',{key}))
 }
@@ -1111,7 +1163,7 @@ function releaseEdit(platform){
  dialog(platform)
  const text=musicText('Beschreibung & Tags',values.text)
  const link=field('Link',values.link),date=field('Datum',values.date);date.type='date'
- const state=musicPick('Status',['Automatisch','In Arbeit','Veröffentlicht'].map(s=>[s,s]),values.state||'Automatisch')
+ const state=choiceField('Status',['Automatisch','In Arbeit','Veröffentlicht'].map(s=>[s,s]),values.state||'Automatisch')
  musicSave('channel',()=>({id:mId,platform,text:text.value,link:link.value,state:state.value,date:date.value}))
 }
 function trackMenu(e,id,key){
@@ -1132,7 +1184,7 @@ function trackMenu(e,id,key){
  add('Projekt zusammenführen …',()=>{
   dialog('Projekte zusammenführen')
   make('p',panel,'Dateien von „'+musicData.projects[id].title+'“ zuordnen. Originale bleiben unverändert. Die Zielangaben bleiben aktiv.')
-  const target=musicPick('Ziel',Object.entries(musicData.projects).filter(([k])=>k!==id).map(([k,p])=>[k,p.title]),'')
+  const target=choiceField('Ziel',Object.entries(musicData.projects).filter(([k])=>k!==id).map(([k,p])=>[k,p.title]),'')
   action('Zusammenführen',async()=>{if(await musicCall('merge',{id:target.value,from:id}))el('modal').close()})
  })
  add('Als ZIP exportieren …',()=>musicCall('zip',{id}))
