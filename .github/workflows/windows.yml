@@ -94,4 +94,4 @@ jobs:
           file=$(find . -name 'Butchies-FotoSort-Setup-*-x64.exe' -print -quit)
           version=$(basename "$file" | sed -E 's/^Butchies-FotoSort-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64.exe$/v\1/')
           if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Drag & Drop für NAS-Ordner und Medien. FotoSort schließt nach laufenden Arbeiten, aktualisiert sich und startet erneut. Für den Wechsel von 0.13.5 einmal nach dem Download schließen."
+          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Filmstreifen und Auswahl beschleunigt, Bildcache und stabiler Zoom. Ausgeblendete und passwortgeschützte Personen direkt zuordnen."

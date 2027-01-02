@@ -1,5 +1,10 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.6 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.7 · Zielversion 1.0.0
+
+## 0.13.7 · Flüssigere Anzeige und private Zuordnung
+Filmstreifen mit sichtbaren Vorschaubildern und kleinem Vorlauf. Die Galerie aktualisiert bei der Auswahl nur betroffene Kacheln. Zuletzt geöffnete Originale werden begrenzt im Arbeitsspeicher gehalten. Wiederholte Auswahl und gleichbleibende Fenstergröße behalten den Zoom bei.
+
+Person markieren zeigt auch ausgeblendete Profile. Geschützte Personen lassen sich im Dialog per Passwort für dieses Bild freigeben. Die Freigabe gilt höchstens drei Minuten und wird nach erfolgreicher Zuordnung verbraucht. Die übrige Galerie bleibt gesperrt. Fotos übernehmen die Sichtbarkeit zugeordneter Personen.
 
 ## 0.13.6 · Drag & Drop und Neustart
 In Ordner auf der NAS-Hauptfotothek eine Kachel auf einen Zielordner ziehen. Im geöffneten Ordner einzelne oder angehakte Medien auf die durchsuchbare Zielzeile ziehen. Vor dem Verschieben Ziel und Anzahl prüfen. Nur die angezeigten Medien der Quellkacheln werden verschoben, Unterordner separat auswählen. RAW und Videos bleiben getrennt. Ort und Aufnahmedatum werden nicht geändert.

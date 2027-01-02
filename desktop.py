@@ -146,6 +146,7 @@ class Studio:
         self._update=threading.Lock()
         self._pending=None
         self._manual_update=False
+        self._assignment=None
         self._installing=False
         self._message='Noch nicht geprüft'
         self._locating=threading.Lock()
@@ -1030,7 +1031,21 @@ class Studio:
         self._unlocked=bool(data['hash']) and password_hash(password,data['salt'])==data['hash']
         return self._unlocked
 
+    def authorize_assignment(self,index,password):
+        """One short-lived grant for this image, without unlocking the gallery."""
+        self._assignment=None
+        if type(index) is not int or not 0<=index<len(self._files):
+            return ''
+        with self._db() as db:
+            hidden=self._hidden(db)
+        if not hidden['hash'] or password_hash(password,hidden['salt'])!=hidden['hash']:
+            return ''
+        token=os.urandom(24).hex()
+        self._assignment=(token,index,self._files[index][0],time.monotonic()+180)
+        return token
+
     def lock(self):
+        self._assignment=None
         self._unlocked=False
 
     def hide_person(self,name,password):
@@ -1178,7 +1193,7 @@ class Studio:
         finally:
             self._busy.release()
 
-    def manual_person(self,index,name,rect,remove=None,profile=None,replace=None):
+    def manual_person(self,index,name,rect,remove=None,profile=None,replace=None,grant=None):
         """Nur die Markierung im aktuellen Bild ändern, nie die ganze Person."""
         if not self._busy.acquire(False):
             return dict(error='Bitte Scan abwarten.')
@@ -1199,7 +1214,7 @@ class Studio:
                     faces[:]=[f for f in faces if not (f[0]==remove and f[6:]==['manual'])]
                 else:
                     name=name.strip()
-                    if not name or len(name)>100 or name.lower() in private:
+                    if not name or len(name)>100 or (profile is None and name.lower() in private):
                         return dict(error='Bitte einen verfügbaren Namen auswählen oder eingeben.')
                     if not isinstance(rect,list) or len(rect)!=4 or not all(type(v) in (float,int) and 0<=v<=1 for v in rect):
                         return dict(error='Ungültiger Rahmen.')
@@ -1209,9 +1224,16 @@ class Studio:
                     box=[x*item['w'],y*item['h'],w*item['w'],h*item['h']]
                     gid=next((int(k) for k,v in names.items() if v.strip().lower()==name.lower()),None)
                     if profile is not None:
-                        if (type(profile) is not int or names.get(str(profile),'').strip().lower() in private
-                                or not any(profile in groups for _,groups in self._files)
-                                or (names.get(str(profile)) or 'Person '+str(profile+1))!=name):
+                        if type(profile) is not int:
+                            return dict(error='Ungültige Person.')
+                        actual=names.get(str(profile),'').strip()
+                        label=actual.lower()
+                        if label in self._hidden(db)['names'] and not self._unlocked:
+                            auth=self._assignment
+                            if not auth or auth[:3]!=(grant,index,self._files[index][0]) or time.monotonic()>auth[3]:
+                                return dict(error='Bitte geschützte Profile erneut entsperren.')
+                        if ((not actual and not any(profile in groups for _,groups in self._files))
+                                or (actual or 'Person '+str(profile+1))!=name):
                             return dict(error='Profil geändert. Bitte erneut auswählen.')
                         if gid is not None and gid!=profile:
                             return dict(error='Dieser Name gehört bereits zu einem anderen Profil.')
@@ -1234,6 +1256,7 @@ class Studio:
                         self._set_state(db,'names',names)
                     faces.append([gid,*box,0,'manual'])
                 db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),index))
+            self._assignment=None
             self._files[index]=(Path(row[0]),{f[0] for f in faces})
             return dict(faces=faces,names=names)
         finally:

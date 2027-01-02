@@ -7,6 +7,26 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_private_assignment_scoped(self):
+        self.photo(self.src/'a.jpg')
+        self.photo(self.src/'b.jpg','blue')
+        self.start()
+        self.app.annotate({'2':'Privat','4':'Anna'},[])
+        self.app.mute_person(4)
+        self.app.hide_person('Privat','4321')
+        box=[.1,.1,.3,.3]
+        self.assertIn('error',self.app.manual_person(0,'Privat',box,None,2))
+        self.assertFalse(self.app.authorize_assignment(0,'1234'))
+        token=self.app.authorize_assignment(0,'4321')
+        self.assertTrue(token)
+        self.assertIn('error',self.app.manual_person(1,'Privat',box,None,2,None,token))
+        self.assertEqual(self.app.manual_person(0,'Privat',box,None,2,None,token)['faces'][0][0],2)
+        self.assertFalse(self.app.hidden()['unlocked'])
+        self.assertIn('error',self.app.manual_person(1,'Anna',box))
+        self.assertEqual(self.app.manual_person(1,'Anna',box,None,4)['faces'][0][0],4)
+        self.assertEqual(self.app.hidden()['muted'],['anna'])
+        self.assertEqual(self.app.hidden()['names'],['privat'])
+
     def test_drag_nested_target(self):
         old=self.photo(self.nas/'Erfurt'/'motiv.jpg')
         existing=self.photo(self.nas/'Jena'/'04.05.2024'/'motiv.jpg','blue')

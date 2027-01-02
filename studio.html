@@ -214,7 +214,7 @@ article:has(.compare){max-height:76vh}article:has(.compare)>*{flex-shrink:0}
 </div></div></section>
 <main ondblclick="el('tools').hidden=false"><div id="viewer"><img id="photo" draggable="false"><div id="marks"></div></div><div id="viewerBar"><div id="zoomButtons"><button onclick="toggleGallery(true)">‹ Zurück</button><button id="optimize" onclick="photoEditor(current)">Foto bearbeiten</button><button id="playClip" hidden onclick="playClip(current)">▶ Abspielen</button><button title="Verkleinern" onclick="zoomAt(.8)">−</button><span id="zoomText">1,00×</span><button title="Vergrößern" onclick="zoomAt(1.25)">+</button><button onclick="fitWindow()">Einpassen</button></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></div></main>
 <div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
-<section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="renderGrid()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
+<section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="queueSearch()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
 <dialog id="scanBox" aria-labelledby="scanTitle" onclose="el('scanBar').hidden=false">
 <div class="row"><small id="scanTitle"></small><small id="scanTime"></small></div>
 <strong id="scanPhase" role="status"></strong>
@@ -396,20 +396,38 @@ async function exclusionsPanel(){
  make('button',area,'Ordner ignorieren …').onclick=async()=>{const path=await api.choose_folder();if(path){await excludeFolder(path);draw()}}
  await draw()
 }
+let filmWidth=145,filmFrame=0,filmBegin=-1,filmEnd=-1
 function syncFilm(){
  filmOrder=(order.includes(current)?order:photos.map((_,i)=>i)).filter(isShown)
- const rank=new Map(filmOrder.map((id,n)=>[id,n]))
- Array.from(strip.children).forEach((b,i)=>{b.hidden=!rank.has(i);b.style.order=rank.get(i)??0})
+ filmBegin=-1
  centerFilm()
 }
-function centerFilm(){
- requestAnimationFrame(()=>{
-  const b=strip.children[current]
-  if(galleryOn||!b||b.hidden)return
-  const r=b.getBoundingClientRect(),s=strip.getBoundingClientRect()
-  strip.scrollLeft+=r.left+r.width/2-s.left-s.width/2
- })
+function renderFilm(center=false){
+ if(galleryOn||!strip.clientWidth)return
+ const gap=innerWidth*.009,step=filmWidth+gap,w=strip.clientWidth
+ const position=center?Math.max(0,Math.min((filmOrder.length*step-gap+8)-w,filmOrder.indexOf(current)*step+(filmWidth-w)/2+4)):strip.scrollLeft
+ const a=Math.max(0,Math.floor(position/step)-6),z=Math.min(filmOrder.length,Math.ceil((position+w)/step)+6)
+ if(a!==filmBegin||z!==filmEnd){
+  filmBegin=a;filmEnd=z
+  const fragment=document.createDocumentFragment()
+  function spacer(n){if(n>0)make('div',fragment).style.flex='0 0 '+(n*step-gap)+'px'}
+  spacer(a)
+  for(const i of filmOrder.slice(a,z)){
+   const b=make('button',fragment);b.dataset.i=i;b.title=photos[i].name
+   b.style.backgroundImage='url('+photos[i].thumb+')'
+   if(photos[i].confirmed)b.classList.add('confirmed')
+   checkable(b,[i]);b.onclick=e=>{select(i,e);acknowledge([...selected])}
+  }
+  spacer(filmOrder.length-z)
+  strip.replaceChildren(fragment)
+ }
+ if(center)strip.scrollLeft=position
 }
+function centerFilm(){
+ cancelAnimationFrame(filmFrame)
+ filmFrame=requestAnimationFrame(()=>renderFilm(true))
+}
+strip.addEventListener('scroll',()=>renderFilm(),{passive:true})
 function privateCards(){
  const cards=make('div',panel);cards.className='privateCards'
  for(const entry of profiles().filter(e=>e.muted||hidden.names.includes(e.name.toLowerCase()))){
@@ -489,11 +507,11 @@ async function photoEditor(i){
  save.onclick=()=>render(false,true)
  update([0,0,0,0,0,'Original',50]);await render()
 }
-function profiles(){
+function profiles(authorized=false){
  const entries=new Map()
  function add(id){
   const name=(names[id]||'').trim(),key=name.toLowerCase()
-  if(!hidden.unlocked&&hidden.names.includes(key))return
+  if(!authorized&&!hidden.unlocked&&hidden.names.includes(key))return
   const label=name.replace(/^(Person \d+) · [0-9a-f]{6}$/,'$1')||'Person '+(+id+1)
   const entry={id,name,label,muted:hidden.muted?.includes(key)}
   entries.set(id,entry)
@@ -572,9 +590,8 @@ async function peopleSettings(){
 async function refreshLibrary(){
  if(api.exclusions)ignored=new Set((await api.exclusions()).indices)
  covers=await api.covers();hidden=await api.hidden();own=await api.own_folders()
- Array.from(strip.children).forEach((b,i)=>b.hidden=!isShown(i))
- if(current>=0&&!isShown(current)){current=photos.findIndex((_,i)=>isShown(i));selected.clear();explicitSelection=false;if(current>=0)selected.add(current);pic.removeAttribute('src');el('marks').replaceChildren()}
- gridDirty=true;if(galleryOn)renderGrid();else if(current>=0){syncFilm();select(current,{keep:true})}
+ if(current>=0&&!isShown(current)){serial++;displayed=null;current=photos.findIndex((_,i)=>isShown(i));selected.clear();explicitSelection=false;if(current>=0)selected.add(current);pic.removeAttribute('src');el('marks').replaceChildren()}
+ gridDirty=true;if(galleryOn)renderGrid();else{syncFilm();if(current>=0)select(current,{keep:true})}
 }
 function addPhoto(item){
  if(loading&&!item.faces.length&&item.analyzed&&(hidden.names.length||hidden.muted?.length)&&!restoring)item.pending=true
@@ -582,10 +599,8 @@ function addPhoto(item){
  if(!i)grid.replaceChildren()
  if(isShown(i)){order.push(i);tile(i)};el("total").textContent=photos.length+" Bilder"
  }
- let b=make('button',strip);b.title=item.name;b.hidden=!isShown(i)
- b.style.backgroundImage='url('+item.thumb+')'
- checkable(b,[i]);b.onclick=e=>{select(i,e);acknowledge([...selected])};if(!i&&!galleryOn&&!setup)select(i)
- el('status').textContent=photos.length+' Fotos'
+ if(!i&&!galleryOn&&!setup){syncFilm();select(i)}
+ if(!restoring)el('status').textContent=photos.length+' Fotos'
 }
 async function select(i,e={}){
  if(!isShown(i))return
@@ -594,18 +609,18 @@ async function select(i,e={}){
  else if(e.ctrlKey&&selected.has(i)){selected.delete(i);i=[...selected].at(-1)??i}
  else{if(!e.ctrlKey)selected.clear();selected.add(i)}
  current=i;let ticket=++serial;markSelection()
- Array.from(strip.children).forEach((b,j)=>b.classList.toggle('picked',selected.has(j)))
  if(galleryOn){if(!e.keep&&!e.shiftKey&&!e.ctrlKey)grid.querySelector('button[data-i="'+i+'"]')?.scrollIntoView({block:"nearest"});return}
  centerFilm()
  el('tools').hidden=false
  el('question').textContent=photos[i].faces.length?'Erkannte Personen bestätigen?':'Ort und Datum prüfen'
- fitWindow()
+ if(displayed===photos[i]&&pic.hasAttribute('src')&&originals.has(photos[i])){paintView();return}
+ displayed=photos[i];fitWindow()
  el('optimize').hidden=!!photos[i].video;el('playClip').hidden=!photos[i].video
- pic.src=photos[i].thumb
+ if(!originals.has(photos[i])&&pic.getAttribute('src')!==photos[i].thumb)pic.src=photos[i].thumb
  let src=''
- try{src=await api.home_photo(i)}catch{}
+ try{src=await original(i)}catch{}
 
- if(ticket!==serial)return
+ if(ticket!==serial){if(displayed===photos[i]&&current===i&&src&&isShown(i))pic.src=src;return}
  pic.style.objectFit='contain'
  if(!src)notice("Original nicht erreichbar. Ordner oder NAS prüfen.");pic.src=src||photos[i].thumb;pic.title=photos[i].name;draw()
 }
@@ -659,7 +674,13 @@ viewer.onpointermove=e=>{
 }
 viewer.onlostpointercapture=()=>{drag=null}
 viewer.ondblclick=e=>{if(!e.target.closest('.box'))fitWindow()}
-new ResizeObserver(fitWindow).observe(viewer)
+let viewSize=''
+new ResizeObserver(([entry])=>{
+ const {width,height}=entry.contentRect
+ if(!width||!height)return
+ const next=width+'x'+height
+ if(next!==viewSize){viewSize=next;paintView()}
+}).observe(viewer)
 pic.onload=paintView
 pic.onerror=()=>{
  const preview=photos[current]?.thumb
@@ -692,7 +713,7 @@ function step(n){
  if(galleryOn)return select(order[order.indexOf(current)+n])
  const i=filmOrder[filmOrder.indexOf(current)+n];if(i!==undefined)select(i)
 }
-function accept(){if(current<0)return;strip.children[current].classList.add('confirmed');if(filmOrder.indexOf(current)<filmOrder.length-1)step(1);else notice('Auswahl bestätigt')}
+function accept(){if(current<0)return;photos[current].confirmed=true;strip.querySelector('.picked')?.classList.add('confirmed');if(filmOrder.indexOf(current)<filmOrder.length-1)step(1);else notice('Auswahl bestätigt')}
 function startImport(){
  loading=true;openLibrary();el('status').textContent='Suche neue Bilder …'
 }
@@ -818,7 +839,7 @@ async function organizeNas(ids=null,label='',destination=null){
    if(r.changed){
     prefs.nasImport.compact=r.compact
     for(const [i,v] of Object.entries(r.changed)){
-     Object.assign(photos[i],v);strip.children[i].title=v.name
+     Object.assign(photos[i],v)
     }
     selected.clear();current=-1;album=null;gridDirty=true
     await refreshLibrary()
@@ -939,22 +960,29 @@ function settings(tab=2){
  }})
  nav.children[tab].click()
 }
-window.addEventListener('pywebviewready',start,{once:true});window.onresize=()=>{draw();centerFilm()}
+window.addEventListener('pywebviewready',start,{once:true});window.onresize=()=>{if(!galleryOn){paintView();centerFilm()}}
 strip.onwheel=e=>{if(!e.ctrlKey)strip.scrollLeft+=e.deltaY}
 document.onkeydown=e=>{if(e.key==='F11'){e.preventDefault();control('full');return}if(setup||el('modal').open||e.target.matches('input,select'))return;if(e.key==='Escape'&&!galleryOn)toggleGallery(true);if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.ctrlKey&&e.key==='o'){e.preventDefault();scan(false)}if(e.ctrlKey&&e.key==='e'){e.preventDefault();edit()}}
 const grid=el('grid'),gallery=el('gallery'),menu=el('menu')
 let galleryOn=false,order=[],gridDirty=true
+let layoutKey=''
 function layoutPhotos(){
+ const key=[galleryOn,grid.clientWidth,strip.clientWidth,innerWidth,innerHeight,prefs.size,prefs.adaptive,prefs.fit].join('|')
+ if(layoutKey===key)return
+ layoutKey=key
  const target=Number(prefs.size)||210
- const width=grid.clientWidth-12
+ const width=(grid.clientWidth||innerWidth)-12
  const cols=Math.max(1,Math.floor((width+13)/(target+13)))
  grid.style.setProperty('--columns',cols)
  grid.style.gridTemplateColumns=prefs.adaptive?'repeat('+cols+', minmax(0,1fr))':'repeat('+cols+', '+target+'px)'
  document.body.style.setProperty('--fit',prefs.fit||'contain')
  const targetThumb=Math.max(90,Math.round(target*.69))
- const count=Math.max(3,Math.round(strip.clientWidth/(targetThumb+innerWidth*.009)))
- const actual=prefs.adaptive?(strip.clientWidth-10-(count-1)*innerWidth*.009)/count:targetThumb
- strip.style.setProperty('--thumb',Math.floor(actual)+'px')
+ const filmSpace=strip.clientWidth||innerWidth-86
+ const count=Math.max(3,Math.round(filmSpace/(targetThumb+innerWidth*.009)))
+ const actual=prefs.adaptive?(filmSpace-10-(count-1)*innerWidth*.009)/count:targetThumb
+ filmWidth=Math.floor(actual);filmBegin=-1
+ strip.style.setProperty('--thumb',filmWidth+'px')
+ if(!galleryOn)centerFilm()
  el('scale').value=target
  el('pixels').textContent=target+' px'
  el('adapt').checked=prefs.adaptive
@@ -962,7 +990,7 @@ function layoutPhotos(){
  document.body.style.gridTemplateRows='clamp(52px,6.6vh,80px) 1fr '+Math.round(Math.min(innerHeight*.23,Math.max(76,actual*.64+22)))+'px clamp(70px,10vh,108px)'
  refreshFit()
 }
-function refreshFit(){pic.style.objectFit='contain';draw()}
+function refreshFit(){if(!galleryOn){pic.style.objectFit='contain';paintView()}}
 let recentSelection=new Set()
 function paintCheck(b){
  const ids=b.photoIds
@@ -980,11 +1008,16 @@ async function acknowledge(ids){
  if(!rows.length)return
  try{
   if(!await api.mark_seen(rows))return
-  for(const [i,token] of rows)if(photos[i]?.fresh===token){delete photos[i].fresh;if(strip.children[i])paintCheck(strip.children[i])}
+  for(const [i,token] of rows)if(photos[i]?.fresh===token){delete photos[i].fresh;for(const b of gridChecks.get(i)||[])paintCheck(b)}
   markSelection()
  }catch{notice('Neu-Markierung konnte nicht gespeichert werden.')}
 }
+const gridChecks=new Map()
 function checkable(b,ids){
+ if(grid.contains(b))for(const id of ids){
+  if(!gridChecks.has(id))gridChecks.set(id,[])
+  gridChecks.get(id).push(b)
+ }
  if(ids.length===1&&photos[ids[0]]?.video)b.classList.add('videoTile')
  b.photoIds=ids;b.classList.add('checkable')
  const cb=make('input',b);cb.type='checkbox';cb.className='photoCheck'
@@ -1004,9 +1037,10 @@ function checkable(b,ids){
  paintCheck(b)
 }
 function markSelection(){
- for(const b of grid.querySelectorAll('.checkable'))paintCheck(b)
- for(const i of recentSelection)if(!selected.has(i)&&strip.children[i])paintCheck(strip.children[i])
- for(const i of selected)if(strip.children[i])paintCheck(strip.children[i])
+ const changed=new Set()
+ for(const i of new Set([...recentSelection,...selected]))for(const b of gridChecks.get(i)||[])changed.add(b)
+ for(const b of changed)paintCheck(b)
+ for(const b of strip.querySelectorAll('button'))paintCheck(b)
  recentSelection=new Set(selected)
  el('total').textContent=order.length+(section==='Videos'?' Videos · ':' Medien · ')+(explicitSelection?selected.size:0)+' gewählt'
 }
@@ -1017,6 +1051,31 @@ function fallbackImage(img){
  img.src=img.dataset.preview
  img.title='Nur Vorschau verfügbar – Original oder NAS prüfen'
 }
+// The same photo object can occur in several home cards and the viewer.
+const originals=new Map(),reads=new Map()
+let bytesCached=0,displayed=null
+function original(i){
+ const p=photos[i]
+ if(!p||!isShown(i))return Promise.resolve('')
+ if(originals.has(p)){
+  const value=originals.get(p)
+  originals.delete(p);originals.set(p,value)
+  return Promise.resolve(value)
+ }
+ if(reads.has(p))return reads.get(p)
+ const read=api.home_photo(i).then(value=>{
+  if(value&&p===photos[i]&&isShown(i)&&value.length<=48000000){
+   originals.set(p,value);bytesCached+=value.length
+   while(bytesCached>80000000||originals.size>24){
+    const oldest=originals.keys().next().value
+    bytesCached-=originals.get(oldest).length;originals.delete(oldest)
+   }
+  }
+  return value
+ }).finally(()=>reads.delete(p))
+ reads.set(p,read)
+ return read
+}
 async function loadVisible(){
  while(pendingPhotos.size<2 && homeQueue.size){
   const key=homeQueue.values().next().value
@@ -1025,7 +1084,7 @@ async function loadVisible(){
   if(!entry||pendingPhotos.has(key))continue
   pendingPhotos.add(key)
   try{
-   const data=await api.home_photo(+key)
+   const data=await original(+key)
    if(visiblePhotos.get(key)!==entry)continue
    entry.data=data||''
    for(const img of entry.images)showFull(img,entry.data)
@@ -1039,6 +1098,7 @@ async function loadVisible(){
 }
 function showFull(img,data){
  if(!data)return fallbackImage(img)
+ if(img.getAttribute('src')===data)return
  img.onerror=()=>fallbackImage(img)
  img.src=data
 }
@@ -1054,7 +1114,7 @@ const homeObserver=new IntersectionObserver(changes=>{
    entry.images.add(img)
    if(entry.data!==undefined)showFull(img,entry.data)
   }else if(entry){
-   entry.images.delete(img);img.onerror=null;img.src=img.dataset.preview
+   entry.images.delete(img)
    if(!entry.images.size){visiblePhotos.delete(key);homeQueue.delete(key)}
   }
  }
@@ -1064,15 +1124,25 @@ function startImage(img,i){
  img.dataset.original=i
  img.dataset.preview=photos[i].thumb
  img.loading='lazy'
- img.src=img.dataset.preview
+ img.src=originals.get(photos[i])||img.dataset.preview
  homeObserver.observe(img)
 }
 
+const thumbObserver=new IntersectionObserver(changes=>{
+ for(const change of changes){
+  const img=change.target
+  if(!change.isIntersecting||!img.isConnected)continue
+  const p=photos[+img.dataset.thumb]
+  if(p)img.src=p.thumb||p.src
+  thumbObserver.unobserve(img)
+ }
+},{root:grid,rootMargin:'700px 0px'})
 function tile(i){
  let b=make('button',grid);b.dataset.i=i;checkable(b,[i])
  let img=make('img',b);img.loading='lazy';img.draggable=false
  if(section==='Ordner')dragSource(b,[i])
  if(section==='Startseite')startImage(img,i)
+ else if(order.length>200){img.dataset.thumb=i;thumbObserver.observe(img)}
  else img.src=photos[i].thumb||photos[i].src
  make('span',b,photos[i].name);b.title=photos[i].name
  b.onclick=e=>{
@@ -1105,7 +1175,6 @@ function changeSize(value,save=true){
 function selectAll(){
  explicitSelection=true
  selected=new Set(galleryOn?order:filmOrder);if(current<0&&selected.size)current=selected.values().next().value
- Array.from(strip.children).forEach((b,i)=>b.classList.toggle('picked',selected.has(i)))
  acknowledge([...selected]);markSelection();notice(selected.size+' ausgewählt')
 }
 function askPassword(title,hint,done){
@@ -1160,14 +1229,36 @@ async function markPerson(index){
  const box=make('div',stage);box.className='markBox';box.hidden=true
  const input=field('Name','');input.placeholder='Namen auswählen oder neu eingeben';input.maxLength=100
  let profile=null,replace=null
- const choices=profiles().filter(e=>!e.muted)
+ let choices=profiles(),grant=null
+ const access=make('div',panel);access.className='row'
+ if(hidden.names.length&&!hidden.unlocked){
+  const password=make('input',access);password.type='password';password.placeholder='Passwort';password.autocomplete='off'
+  const unlock=make('button',access,'🔒 Geschützte Personen anzeigen')
+  unlock.onclick=async()=>{
+   unlock.disabled=true
+   try{
+    grant=await api.authorize_assignment(index,password.value)
+    password.value=''
+    if(!stage.isConnected||!el('modal').open)return
+    if(!grant){msg.textContent='Falsches Passwort.';return}
+    choices=profiles(true);access.hidden=true;msg.textContent='Nur für diese Zuordnung entsperrt.'
+    suggest('')
+   }finally{unlock.disabled=false}
+  }
+  password.onkeydown=e=>{if(e.key==='Enter')unlock.click()}
+ }else access.hidden=true
  const toggle=make('button',input.parentNode,'Namen ▾');input.style.minWidth='0'
  const list=make('div',panel);list.className='profileChoices';list.hidden=true
  function suggest(query){
   list.replaceChildren();list.hidden=false
   for(const entry of choices.filter(e=>e.label.toLowerCase().includes(query.trim().toLowerCase()))){
    const b=make('button',list);avatar(b,entry);make('span',b,entry.label)
-   b.onclick=()=>{profile=+entry.id;input.value=entry.label;list.hidden=true;valid();input.focus()}
+   const locked=hidden.names.includes(entry.name.toLowerCase())
+   if(entry.muted)b.querySelector('.profilePic').style.filter='grayscale(1)'
+   if(entry.muted||locked)make('small',b,locked?'🔒 Geschützt':'Ausgeblendet')
+   b.onclick=()=>{profile=+entry.id;input.value=entry.label;list.hidden=true;valid();input.focus()
+    msg.textContent=entry.muted||locked?'Das Foto übernimmt die Sichtbarkeit dieses Profils.':''
+   }
   }
   if(!list.children.length)make('p',list,'Kein Treffer. Du kannst einen neuen Namen eingeben.')
   list.scrollIntoView({block:'nearest'})
@@ -1228,15 +1319,18 @@ async function markPerson(index){
   if(working)return
   working=true;valid()
   try{
-   const r=await api.manual_person(index,input.value,rect,remove,profile,replace)
+   const chosen=choices.find(e=>+e.id===profile)
+   const r=await api.manual_person(index,chosen?.name||input.value,rect,remove,profile,replace,grant)
    if(r.error){msg.textContent=r.error;return}
    names=r.names;photo.faces=r.faces
    if(stage.isConnected)el('modal').close()
-   await refreshLibrary();draw();notice(remove===null?'Person zugeordnet':'Markierung entfernt')
+   await refreshLibrary();draw();notice(remove!==null?'Markierung entfernt':isShown(index)?'Person zugeordnet':'Person zugeordnet · Foto ausgeblendet')
   }finally{working=false;valid()}
  }
  suggest('')
- const src=await api.home_photo(index)
+ function cleanup(){if(el('modal').open&&stage.isConnected)return;grant=null;choices=[];if(stage.isConnected)panel.replaceChildren();el('modal').removeEventListener('close',cleanup)}
+ el('modal').addEventListener('close',cleanup)
+ const src=await original(index)
  if(src&&stage.isConnected&&!rect&&!start)image.src=src
 }
 
@@ -1356,7 +1450,7 @@ function renameEntry(i,folder){
    if(r.error){msg.textContent=r.error;return}
    if(r.cancelled)return
    for(const [k,v] of Object.entries(r.changed)){
-    photos[k].name=strip.children[k].title=v.name;photos[k].folder=v.folder
+    photos[k].name=v.name;photos[k].folder=v.folder
    }
    if(folder&&section==='Ordner'&&album!==null)album=photos[i].folder
    el('modal').close();await refreshLibrary();notice('Umbenannt')
@@ -1819,7 +1913,7 @@ function moment(day,ids){
   const i=list[pos]
   if(!isShown(i))return modal.close()
   status.textContent=[photos[i].city,day,(pos+1)+' / '+list.length].filter(Boolean).join(' · ')
-  const src=await api.home_photo(i)
+  const src=await original(i)
   if(n!==seq||!modal.open)return
   image.src=src||photos[i].thumb
   if(playing&&list.length>1)timer=setTimeout(()=>show(1),4500)
@@ -1846,7 +1940,7 @@ function nasMode(){
  if(el('sortMode').selectedOptions[0].disabled)el('sortMode').selectedIndex=0
  el('launch').firstChild.textContent=on?(prefs.nasImport?'Jetzt abgleichen ':'Speichern und abgleichen '):prefs.source?'Nur neue Bilder scannen ':'Fotothek erstellen '
 }
-async function restoreRows(){ignored=new Set();restoring=true;try{await api.restore_library()}finally{restoring=false}}
+async function restoreRows(){originals.clear();bytesCached=0;displayed=null;ignored=new Set();restoring=true;try{await api.restore_library()}finally{restoring=false}}
 let meterRun=0
 async function withProgress(title,work,delay=false){
  const box=el('scanBox'),bar=el('scanBar'),stop=el('scanStop'),started=Date.now(),run=++meterRun
@@ -1987,7 +2081,7 @@ async function beginScan(){
   busy=false;loading=false;el("form").inert=false;openButton();updateFolders()
   await refreshLibrary()
   if(!setup&&prefs.nasImport?.locations!==false)locatePlaces()
-  if(!setup){el('status').textContent=photos.length+' Fotos';renderGrid()}
+  if(!setup){el('status').textContent=photos.length+' Fotos';if(gridDirty)renderGrid()}
  }
 }
 async function start(){
@@ -2051,17 +2145,21 @@ function albumTile(key,group){
 function searchText(value){
  return value.toLocaleLowerCase('de').replaceAll('ß','ss').normalize('NFD').replace(/\p{M}/gu,'')
 }
+let searchTimer
+function queueSearch(){clearTimeout(searchTimer);searchTimer=setTimeout(renderGrid,140)}
 function renderGrid(){
+ clearTimeout(searchTimer)
  if(!galleryOn)return
  let terms=searchText(el('find').value).trim().split(/\s+/)
  order=photos.map((_,i)=>i).filter(isShown).filter(i=>section==='Personen'||!inOwn(i)).filter(i=>{
   let p=photos[i]
   if(section==="Videos"&&!p.video||section==="Fotos"&&p.video)return false
+  if(!terms[0])return true
   let haystack=searchText([p.name,p.folder,dateLabel(p.day),p.city,...p.faces.map(f=>names[f[0]]||'Person '+(f[0]+1))].join(' '))
   return terms.every(term=>haystack.includes(term))
  })
  homeObserver.disconnect();visiblePhotos.clear();homeQueue.clear()
- grid.replaceChildren()
+ thumbObserver.disconnect();gridChecks.clear();grid.replaceChildren()
  const grouped=section!=='Videos'&&section!=='Fotos'&&section!=='Startseite'&&album===null
  for(const option of el('sort').options)option.hidden=grouped?['city','folder','gps','type'].includes(option.value):option.value==='count'
  if(el('sort').selectedOptions[0].hidden)el('sort').value='date'
