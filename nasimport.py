@@ -164,7 +164,7 @@ def check_all(db,nas,walk,stop,report):
     return ('Gestoppt · ' if stop.is_set() else '')+f'{checked} geprüft · {changed} geändert · {len(errors)} Fehler'
 
 
-def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None,videos=False,matching=None,inventory=None,compact=False):
+def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None,videos=False,matching=None,inventory=None,compact=False,skip=()):
     check_roots(root,nas)
     db.execute('CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,sha TEXT)')
     index={}
@@ -256,6 +256,8 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
                         folder=next(iter(options))
                         if folder.is_dir() and folder.resolve()==folder and folder.is_relative_to(nas):
                             dst=media_path(folder,p)
+                if any(dst.is_relative_to(x) for x in skip):
+                    raise ValueError("Zielordner wird ignoriert.")
                 if excluded(dst) or dst.resolve()!=dst or not dst.is_relative_to(nas):
                     raise ValueError('Ungültiger Zielordner')
                 dst=publish(p,dst,sha,stop)

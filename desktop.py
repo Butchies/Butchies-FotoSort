@@ -101,10 +101,12 @@ def archived_path(path):
     return nasimport.excluded(path)
 
 
-def walk_files(root,recursive,failed):
+def walk_files(root,recursive,failed,excluded=()):
     """Ein gesperrter Ordner auf dem NAS darf nicht den ganzen Scan abbrechen."""
+    if any(root.is_relative_to(x) for x in excluded):
+        return
     for folder,dirs,names in os.walk(root,onerror=failed.append):
-        dirs[:]=[d for d in dirs if not archived_path(Path(folder)/d) and not linked(Path(folder)/d)]
+        dirs[:]=[d for d in dirs if Path(folder)/d not in excluded and not archived_path(Path(folder)/d) and not linked(Path(folder)/d)]
         for name in names:
             if not linked(Path(folder)/name):
                 yield Path(folder)/name
@@ -326,8 +328,9 @@ class Studio:
                     return {}
                 db.execute('CREATE TABLE IF NOT EXISTS intake(path TEXT PRIMARY KEY,city TEXT,day TEXT)')
                 db.execute('CREATE TABLE IF NOT EXISTS camera_seen(root TEXT,path TEXT,stamp TEXT,PRIMARY KEY(root,path))')
+                excluded={Path(x) for x in self._state(db,'excludedFolders',[])}
                 def walk(parent,recursive,errors):
-                    for path in walk_files(parent,recursive,errors):
+                    for path in walk_files(parent,recursive,errors,excluded):
                         if parent==src:
                             if path.suffix.lower() not in FORMATS:
                                 continue
@@ -345,7 +348,7 @@ class Studio:
                     db.execute('INSERT OR REPLACE INTO camera_seen VALUES (?,?,?)',
                                (str(dst),str(path),str(nasimport.fingerprint(path))))
                 result=nasimport.run(db,src,dst,True,False,walk,describe,record,self._stop,
-                    lambda msg:window.evaluate_js("el('status').textContent="+json.dumps(msg)),copy_only=True)
+                    lambda msg:window.evaluate_js("el('status').textContent="+json.dumps(msg)),copy_only=True,skip=excluded)
             if self._stop.is_set():
                 return dict(message='Gestoppt · '+result)
             scan=self._scan(str(dst),str(self._dest or ''),True,True,True)
@@ -670,7 +673,8 @@ class Studio:
             names=self._state(db,'names',{})
             private=set(self._hidden(db)['names']+self._state(db,'muted',[]))
             rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
-        rows=[r for r in rows if not r[2].get('deleted') and (root is None or r[1].is_relative_to(root))]
+        blocked=set(self.exclusions()['indices'])
+        rows=[r for r in rows if r[0] not in blocked and not r[2].get('deleted') and (root is None or r[1].is_relative_to(root))]
         todo=[r for r in rows if r[0]>=start and not (r[2].get('gps') or r[2].get('city') or r[2].get('suggest'))]
         error=''
         if todo:
@@ -876,6 +880,7 @@ class Studio:
         kept={str(gid):names[gid] for label,gid in named.items()
               if any(f[0] in reserved and names.get(f[0],'').strip().lower()==label
                      for item in rows.values() for f in item.get('faces',[]))}
+        saved={g:image for g,image in db.execute('SELECT grp,image FROM face_covers WHERE quality>=1e12')}
         db.execute('DELETE FROM face_covers')
         chosen=[(np.frombuffer(v,dtype='<f4'),image) for v,image in db.execute('SELECT vector,image FROM face_chosen')]
         number=0
@@ -899,6 +904,8 @@ class Studio:
             # selbst gewähltes Titelbild geht vor
             own=next((image for vector,image in chosen
                       if any(float(faces[i]['vector']@vector)>0.999 for i in person)),None)
+            if not own and label and gid in saved:
+                own=saved[gid]
             if own:
                 db.execute('INSERT OR REPLACE INTO face_covers VALUES (?,?,?)',(gid,1e12,own))
             elif best:
@@ -937,10 +944,14 @@ class Studio:
                 return dict(error='Bild nicht mehr vorhanden.')
             # frühere Wahl für diese Person ersetzen
             own={face['key'] for face in self.face_choices(group)}
+            if int(key) not in own:
+                return dict(error='Titelbild nicht verfügbar.')
             for other in own:
                 old=db.execute('SELECT vector FROM faces WHERE rowid=?',(other,)).fetchone()
                 db.execute('DELETE FROM face_chosen WHERE vector=?',(old[0],))
-            db.execute('INSERT INTO face_chosen VALUES (?,?)',row)
+            # Store a separate JPEG with each available recognition anchor.
+            for other in own:
+                db.execute('INSERT INTO face_chosen SELECT vector,? FROM faces WHERE rowid=?',(row[1],other))
             db.execute('INSERT OR REPLACE INTO face_covers VALUES (?,?,?)',(int(group),1e12,row[1]))
         return dict(image=row[1])
 
@@ -972,7 +983,8 @@ class Studio:
                 # abgebrochenen Lauf fortsetzen
                 run=self._state(db,'run',None) or os.urandom(6).hex()
                 self._set_state(db,'run',run)
-            rows=[r for r in rows if not r[2].get('deleted')]
+            blocked=set(self.exclusions()['indices'])
+            rows=[r for r in rows if r[0] not in blocked and not r[2].get('deleted')]
             ai=Faces()
             errors=0
             for number,(idx,path,item) in enumerate(rows):
@@ -1164,7 +1176,7 @@ class Studio:
         finally:
             self._busy.release()
 
-    def manual_person(self,index,name,rect,remove=None):
+    def manual_person(self,index,name,rect,remove=None,profile=None,replace=None):
         """Nur die Markierung im aktuellen Bild ändern, nie die ganze Person."""
         if not self._busy.acquire(False):
             return dict(error='Bitte Scan abwarten.')
@@ -1194,12 +1206,28 @@ class Studio:
                         return dict(error='Rahmen außerhalb des Fotos.')
                     box=[x*item['w'],y*item['h'],w*item['w'],h*item['h']]
                     gid=next((int(k) for k,v in names.items() if v.strip().lower()==name.lower()),None)
+                    if profile is not None:
+                        if (type(profile) is not int or names.get(str(profile),'').strip().lower() in private
+                                or not any(profile in groups for _,groups in self._files)
+                                or (names.get(str(profile)) or 'Person '+str(profile+1))!=name):
+                            return dict(error='Profil geändert. Bitte erneut auswählen.')
+                        if gid is not None and gid!=profile:
+                            return dict(error='Dieser Name gehört bereits zu einem anderen Profil.')
+                        gid=profile
+                    if replace is not None:
+                        match=next((f for f in faces if f[0]==replace and overlap(box,f[1:5])>.85),None)
+                        if not match:
+                            return dict(error='Rahmen geändert. Bitte neu öffnen.')
+                        faces.remove(match)
                     if any(f[0]==gid for f in faces):
                         return dict(error='Diese Person ist auf dem Foto bereits markiert.')
                     if any(overlap(box,f[1:5])>0.3 for f in faces):
                         return dict(error='Hier gibt es schon einen Rahmen. Bitte vorhandene Markierung prüfen.')
                     if gid is None:
                         gid=1+max([-1,*map(int,names),*(g for _,groups in self._files for g in groups)])
+                        names[str(gid)]=name
+                        self._set_state(db,'names',names)
+                    if profile is not None and not names.get(str(gid)):
                         names[str(gid)]=name
                         self._set_state(db,'names',names)
                     faces.append([gid,*box,0,'manual'])
@@ -1399,9 +1427,12 @@ class Studio:
                     compact=saved.get('compact',False)
                 self._report('Eingangsordner prüfen',detail=source)
                 root=checked_folder(source,'Eingang').resolve(strict=True)
+                exclusions={Path(x) for x in self._state(db,'excludedFolders',[])}
+                def filtered(parent,recurse,errors):
+                    return walk_files(parent,recurse,errors,exclusions)
                 if automatic and root==Path(source) and not self._state(db,'pendingCatalog',False):
                     failures=[]
-                    for path in walk_files(root,recursive,failures):
+                    for path in filtered(root,recursive,failures):
                         if self._stop.is_set():
                             return dict(message='Gestoppt')
                         ext=path.suffix.lower()
@@ -1511,7 +1542,7 @@ class Studio:
                 def progress(msg):
                     window.evaluate_js("el('status').textContent="+json.dumps(msg))
                 inventory=[]
-                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress,report=self._report,videos=videos,matching=matching,inventory=inventory,compact=config["compact"])
+                result=nasimport.run(db,root,nas,recursive,folder_mode,filtered,describe,record,self._stop,progress,report=self._report,videos=videos,matching=matching,inventory=inventory,compact=config["compact"],skip=exclusions)
                 self._files=[(Path(p),{f[0] for f in json.loads(d)['faces']}) for p,d in db.execute('SELECT path,data FROM photos ORDER BY id')]
             if not self._stop.is_set():
                 self._report('NAS-Fotothek aktualisieren')
@@ -1564,6 +1595,7 @@ class Studio:
         self._root,self._dest=root,target_dir
         known={p for p,_ in self._files}
         with self._db() as db:
+            excluded={Path(x) for x in self._state(db,'excludedFolders',[])}
             if self._state(db,'muted',[]) or self._hidden(db)['names']:
                 recognize=True
         ai=None
@@ -1572,7 +1604,7 @@ class Studio:
         failed=[]
         self._report('Fotos suchen')
         batch=[]
-        for p in (inventory if inventory is not None else walk_files(root,recursive,failed)):
+        for p in (inventory if inventory is not None else walk_files(root,recursive,failed,excluded)):
             if self._stop.is_set():
                 break
             if p.suffix.lower() in FORMATS:
@@ -1671,6 +1703,7 @@ class Studio:
                     target(root,Path('test.jpg'),label,'01.01.2000')
                 private=set(self._state(db,'muted',[])+self._hidden(db)['names']+self._state(db,'own',[]))
                 names=self._state(db,'names',{})
+                excluded=self._state(db,'excludedFolders',[])
                 plan=[]
                 reserved=set()
                 folders=set()
@@ -1679,7 +1712,7 @@ class Studio:
                         continue
                     src=Path(path)
                     item=json.loads(raw)
-                    if (item.get('deleted') or not src.is_relative_to(root) or archived_path(src)
+                    if (any(src.is_relative_to(x) for x in excluded) or item.get('deleted') or not src.is_relative_to(root) or archived_path(src)
                             or any(names.get(str(f[0]),'').strip().lower() in private for f in item['faces'])):
                         continue
                     if i>=len(self._files) or self._files[i][0]!=src:
@@ -1709,6 +1742,8 @@ class Studio:
                     dst=media_path(base,src)
                     if src==dst:
                         continue
+                    if any(dst.is_relative_to(x) for x in excluded):
+                        raise ValueError('Zielordner wird ignoriert.')
                     if archived_path(dst) or not dst.is_relative_to(root) or dst.resolve()!=dst or src.resolve(strict=True)!=src or not src.is_file():
                         raise ValueError('Ungültiger NAS-Pfad: '+str(src))
                     n=1
@@ -1848,6 +1883,104 @@ class Studio:
             return 'Bitte einen Windows-Videoplayer für dieses Format auswählen.'
         return ''
 
+    def exclusions(self,path=None,remove=False,index=None):
+        with self._db() as db:
+            paths=set(self._state(db,'excludedFolders',[]))
+            if index is not None:
+                path=str(self._files[index][0].parent)
+            if path:
+                if self._busy.locked():
+                    return dict(error='Bitte Scan abwarten.')
+                if remove:
+                    paths.discard(path)
+                else:
+                    try:
+                        paths.add(str(Path(path).resolve(strict=True)))
+                    except OSError as exc:
+                        return dict(error=str(exc))
+                self._set_state(db,'excludedFolders',sorted(paths))
+            return dict(paths=sorted(paths),indices=[i for i,(p,_) in enumerate(self._files) if any(p.is_relative_to(x) for x in paths)])
+
+    def edit_image(self,index,values,save=False,auto=False):
+        from PIL import ImageEnhance,ImageFilter,ImageStat
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            path=self._files[index][0]
+            with self._db() as db:
+                row=db.execute('SELECT path,data FROM photos WHERE id=?',(index,)).fetchone()
+                if any(path.is_relative_to(x) for x in self._state(db,'excludedFolders',[])) or not row or Path(row[0])!=path or archived_path(path) or path.resolve(strict=True)!=path:
+                    raise ValueError('Foto nicht verfügbar.')
+                data=json.loads(row[1])
+                names=self._state(db,'names',{})
+                private=self._state(db,'muted',[])+(self._hidden(db)['names'] if not self._unlocked else [])
+                if data.get('deleted') or data.get('video') or any(names.get(str(f[0]),'').lower() in private for f in data['faces']):
+                    raise ValueError('Foto nicht verfügbar.')
+            exif=None
+            if save:
+                if path.suffix.lower() in RAW:
+                    with rawpy.imread(str(path)) as raw:
+                        im=Image.fromarray(raw.postprocess())
+                else:
+                    with Image.open(path) as original:
+                        oriented=ImageOps.exif_transpose(original)
+                        exif=oriented.info.get('exif')
+                        im=oriented.convert('RGB')
+            else:
+                im=preview(path)
+            before=jpg(im) if not save else ''
+            faces=0
+            if auto:
+                stats=ImageStat.Stat(im.convert('L'))
+                light=stats.mean[0]
+                boxes=[f[1:5] for f in data['faces'] if f[6:]!=['manual']]
+                if not boxes:
+                    boxes=[f['box'] for f in Faces().scan(im) if f['usable']]
+                if boxes:
+                    x,y,w,h=max(boxes,key=lambda b:b[2]*b[3])
+                    face=im.crop((int(x),int(y),int(x+w),int(y+h)))
+                    light=.45*light+.55*ImageStat.Stat(face.convert('L')).mean[0]
+                    faces=len(boxes)
+                values=[max(-20,min(45,round((130-light)*.6))),max(-8,min(25,round((57-stats.stddev[0])*.65))),8,12,0,'Original',0]
+            bright,contrast,color,sharp,warm=[max(-100,min(100,int(x))) for x in values[:5]]
+            effect=values[5]
+            strength=max(0,min(100,int(values[6])))/100
+            for cls,v in [(ImageEnhance.Brightness,bright),(ImageEnhance.Contrast,contrast),(ImageEnhance.Color,color),(ImageEnhance.Sharpness,sharp)]:
+                if v:
+                    im=cls(im).enhance(1+v/100)
+            def tone(img,v):
+                return img.point([min(255,max(0,j+k)) for k in (v,0,-v) for j in range(256)])
+            if warm:
+                im=tone(im,round(warm*.45))
+            if effect!='Original' and strength:
+                fx={'Lebendig':lambda:ImageEnhance.Color(ImageEnhance.Contrast(im).enhance(1.25)).enhance(1.6),
+                    'Warm':lambda:tone(im,30),'Kühl':lambda:tone(im,-30),
+                    'Schwarzweiß':lambda:im.convert('L').convert('RGB'),
+                    'Sepia':lambda:ImageOps.colorize(im.convert('L'),'#271907','#ffe6b3'),
+                    'Weich':lambda:im.filter(ImageFilter.GaussianBlur(max(im.size)/700))}
+                im=Image.blend(im,fx[effect](),strength)
+            if not save:
+                return dict(before=before,after=jpg(im),values=values,faces=faces)
+            dest=path.with_name(path.stem+' – Bearbeitet.jpg')
+            n=1
+            while os.path.lexists(dest):
+                n+=1
+                dest=path.with_name(f'{path.stem} – Bearbeitet ({n}).jpg')
+            with dest.open('xb') as f:
+                try:
+                    im.save(f,'JPEG',quality=96,subsampling=0,exif=exif or b'')
+                    f.flush()
+                    os.fsync(f.fileno())
+                except Exception:
+                    f.close()
+                    dest.unlink(missing_ok=True)
+                    raise
+            return dict(path=str(dest))
+        except Exception as exc:
+            return dict(error=str(exc))
+        finally:
+            self._busy.release()
+
     def home_photo(self,index):
         """Startseite ohne die Größenbegrenzung der Scan- und Filmstreifenbilder."""
         try:
@@ -1911,6 +2044,8 @@ class Studio:
             src=Path(folder)
             with self._db() as db:
                 item=json.loads(db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()[0])
+                if any(Path(x).is_relative_to(src) or src.is_relative_to(x) for x in self._state(db,'excludedFolders',[])):
+                    return dict(error='Enthält einen ignorierten Ordner.')
                 root=self._archive_base(src,item)/'Orte'
                 cities={d['city'] for path,data in db.execute('SELECT path,data FROM photos')
                         if Path(path).is_relative_to(src) and (d:=json.loads(data)).get('city') and not d.get('deleted')}
@@ -2039,8 +2174,8 @@ class Studio:
                 if set(removed)!=indices:
                     raise ValueError('Fotothek geändert. Bitte neu öffnen.')
                 for g in affected:
-                    db.execute('DELETE FROM face_covers WHERE grp=?',(g,))
-                    if g not in live:
+                    if g not in live and names.get(str(g),'').strip().lower() not in self._state(db,'muted',[]):
+                        db.execute('DELETE FROM face_covers WHERE grp=?',(g,))
                         names.pop(str(g),None)
                 self._set_state(db,'names',names)
                 keep={v.strip().lower() for v in names.values()}

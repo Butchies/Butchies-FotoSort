@@ -1,5 +1,12 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.4 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.5 · Zielversion 1.0.0
+
+## 0.13.5 · Personen, Filmstreifen und Fotoeditor
+Person markieren zeigt alle verfügbaren Profile, einschließlich nummerierter Personen. Einen vorhandenen Rahmen anklicken oder einen neuen ziehen. Unter Einstellungen → Personen sind ausgeblendete Profile grau und per Rechtsklick verwaltbar. Gesperrte Personen bleiben bis zum Entsperren anonym. Die Sperre gilt für die Anzeige in FotoSort und verschlüsselt keine Dateien. Eigene Titelbilder liegen separat in der lokalen Datenbank.
+
+Der Filmstreifen folgt der geöffneten Ansicht. Zurück oder Esc führt zur Galerie. Foto bearbeiten bietet einen verschiebbaren Vorher-Nachher-Vergleich, Filter, Stärke und manuelle Regler. Automatische Korrektur nutzt Helligkeitsverteilung und lokale KI-Gesichtserkennung zur Belichtungswahl. Bearbeitungen werden als neue JPEG-Datei neben dem Original gespeichert. Bei RAW werden keine Original-Metadaten übernommen.
+
+Rechtsklick auf Ordner → Ordner ignorieren oder Einstellungen → Ordner und Formate. Ausnahmen gelten einschließlich Unterordner für lokale Scans, NAS-Import und NAS-Ordnung. Freigabe am selben Ort.
 
 ## 0.13.4 · NAS-Ordnung
 Ordner zeigt Pfad, Ort und Aufnahmedatum oder Zeitraum. „NAS nach Ort ordnen“ verschiebt nach Bestätigung sichtbare Standardablagen in den Ortsordner, bei fehlendem Ort nach Ohne Ort/Datum. Das aktiviert diese Ablage auch für neue Importe. Eigene Ereignisordner bleiben erhalten. Die bisherige Sortierung bleibt unter Scan und Ordner wählbar.

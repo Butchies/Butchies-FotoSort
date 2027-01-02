@@ -7,6 +7,44 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_editor_copy_and_numbered_profile(self):
+        for name in ('a.jpg','b.jpg'):
+            self.photo(self.src/name,'blue' if name=='a.jpg' else 'red')
+        self.start()
+        p=self.app._files[0][0]
+        before=p.read_bytes()
+        values=[10,20,10,5,8,'Lebendig',50]
+        auto=self.app.edit_image(0,values,False,True)
+        self.assertIn('values',auto,auto.get('error'))
+        r=self.app.edit_image(0,values,True)
+        self.assertIn('path',r,r)
+        with Image.open(r['path']) as im:
+            self.assertEqual(im.size,(90,100))
+        self.assertEqual(p.read_bytes(),before)
+        self.app._files[0][1].add(7)
+        r=self.app.manual_person(1,'Person 8',[.1,.1,.4,.4],None,7)
+        self.assertEqual(r['faces'][0][0],7)
+        self.assertEqual(r['names']['7'],'Person 8')
+
+    def test_excluded_folder(self):
+        keep=self.photo(self.src/'Privat'/'Kind'/'bild.jpg')
+        self.app.exclusions(str(keep.parent.parent))
+        self.start()
+        self.assertTrue(keep.exists())
+        self.assertEqual(self.app._files,[])
+        app=desktop.Studio()
+        app.init()
+        self.assertTrue(app.import_nas()['idle'])
+        app.exclusions(str(keep.parent.parent),True)
+        (self.nas/'Ohne Ort').mkdir()
+        app.exclusions(str(self.nas/'Ohne Ort'))
+        app.import_nas()
+        self.assertTrue(keep.exists())
+        app.exclusions(str(self.nas/'Ohne Ort'),True)
+        app.import_nas()
+        self.assertFalse(keep.exists())
+        self.assertEqual(app.exclusions(index=0)['indices'],[0])
+
     def test_physical_merge(self):
         a=self.photo(self.nas/'A'/'bild.jpg')
         b=self.photo(self.nas/'B'/'bild.jpg','blue')

@@ -172,6 +172,21 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 .profileChoices{flex:none;max-height:22vh;overflow:auto}
 .profileChoices button{justify-content:flex-start;width:100%;padding:5px 10px}
 .profileChoices .profilePic{width:34px;height:34px}
+body input:not([type=checkbox]):not([type=range]):not([type=radio]),body textarea,body select,body option{background:#fff!important;color:#15232b!important;-webkit-text-fill-color:#15232b!important;caret-color:#00666d;color-scheme:light}
+body input::placeholder,body textarea::placeholder{color:#536672!important;-webkit-text-fill-color:#536672!important;opacity:1}
+body input:focus,body select:focus,body textarea:focus{outline:2px solid #007b83;outline-offset:1px}
+.privateCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}
+.privateCards button,.editActions button{display:flex;flex-direction:column;align-items:center;gap:6px;white-space:normal;overflow-wrap:anywhere}
+.privateCards .profilePic{width:90px;height:90px;filter:grayscale(1);opacity:.62;font-size:30px}
+.compare{position:relative;flex:none;height:clamp(155px,30vh,420px);background:#142027;border-radius:14px;overflow:hidden}
+.compare img{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}
+.editActions{display:flex;gap:6px;flex-wrap:wrap}
+.editActions img{width:58px;height:44px;border-radius:7px;object-fit:cover}
+.editActions button{padding:7px}
+.editActions button.active{outline:2px solid #007b83}
+.adjust span{width:102px}.adjust input{flex:1}.adjust output{width:40px;font-variant-numeric:tabular-nums}
+article:has(.compare){max-height:76vh}article:has(.compare)>*{flex-shrink:0}
+#strip button.picked{outline:3px solid #00949b;outline-offset:-3px}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -191,7 +206,7 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 <p id="safety">Beim Scan bleiben deine Originale unverändert.</p>
 <div class="row"><button id="backHome" hidden onclick="home(false)">Zurück</button><button id="launch" class="gold flex" onclick="beginScan()" disabled>Fotothek erstellen <span data-i="right"></span></button></div>
 </div></div></section>
-<main ondblclick="el('tools').hidden=false"><div id="viewer"><img id="photo" draggable="false"><div id="marks"></div></div><div id="viewerBar"><div id="zoomButtons"><button id="playClip" hidden onclick="playClip(current)">▶ Abspielen</button><button title="Verkleinern" onclick="zoomAt(.8)">−</button><span id="zoomText">1,00×</span><button title="Vergrößern" onclick="zoomAt(1.25)">+</button><button onclick="fitWindow()">Einpassen</button></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></div></main>
+<main ondblclick="el('tools').hidden=false"><div id="viewer"><img id="photo" draggable="false"><div id="marks"></div></div><div id="viewerBar"><div id="zoomButtons"><button onclick="toggleGallery(true)">‹ Zurück</button><button id="optimize" onclick="photoEditor(current)">Foto bearbeiten</button><button id="playClip" hidden onclick="playClip(current)">▶ Abspielen</button><button title="Verkleinern" onclick="zoomAt(.8)">−</button><span id="zoomText">1,00×</span><button title="Vergrößern" onclick="zoomAt(1.25)">+</button><button onclick="fitWindow()">Einpassen</button></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></div></main>
 <div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
 <section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="renderGrid()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
 <dialog id="scanBox" aria-labelledby="scanTitle" onclose="el('scanBar').hidden=false">
@@ -216,7 +231,7 @@ let restoring=false,covers={},hidden={names:[],set:false,unlocked:false},own=[]
 function inOwn(i){return photos[i].faces.some(f=>own.includes((names[f[0]]||'').trim().toLowerCase()))}
 function isShown(i){
  const p=photos[i]
- if(!p||p.deleted||p.pending)return false
+ if(ignored.has(i)||!p||p.deleted||p.pending)return false
  if(p.faces.some(f=>hidden.muted?.includes((names[f[0]]||'').trim().toLowerCase())))return false
  return hidden.unlocked||!p.faces.some(f=>hidden.names.includes((names[f[0]]||'').trim().toLowerCase()))
 }
@@ -302,6 +317,11 @@ function personProperties(id){
  const save=async()=>{
   const name=input.value.trim(),old=(names[id]||'').trim()
   if(cb.checked&&!name){notice('Bitte zuerst einen Namen eintragen.');return null}
+  if(hidden.muted?.includes(old.toLowerCase())||hidden.names.includes(old.toLowerCase())){
+   const result=await api.rename_profile(+id,names[id],name)
+   if(result.error){notice(result.error);return null}
+   names=result.names;await api.set_own_folder(name,cb.checked);await refreshLibrary();return +id
+  }
   if(old&&old.toLowerCase()!==name.toLowerCase())await api.set_own_folder(old,false)
   names[id]=name
   const result=await api.annotate(names,[]);const target=result.map[id]??id
@@ -346,6 +366,123 @@ async function regroupPeople(min){
  if(result.error)return notice(result.error)
  applyPeople(result);notice('Personen neu sortiert')
 }
+let ignored=new Set(),filmOrder=[]
+async function excludeFolder(path=null,remove=false,index=null){
+ const result=await api.exclusions(path,remove,index)
+ if(result.error)return notice(result.error)
+ ignored=new Set(result.indices)
+ selected.clear();current=-1
+ await refreshLibrary()
+ notice(remove?'Ordner freigegeben. Bei Bedarf erneut abgleichen.':'Ordner wird ignoriert.')
+}
+async function exclusionsPanel(){
+ const area=make('div',panel)
+ make('b',area,'Ignorierte Ordner')
+ make('p',area,'Inklusive Unterordner. Kein Scan, Import oder automatisches Umsortieren. Dateien bleiben am Platz.')
+ const draw=async()=>{
+  area.querySelectorAll('label').forEach(e=>e.remove())
+  const r=await api.exclusions()
+  for(const path of r.paths){
+   const line=make('label',area);make('p',line,path)
+   make('button',line,'Freigeben').onclick=async()=>{await excludeFolder(path,true);draw()}
+  }
+ }
+ make('button',area,'Ordner ignorieren …').onclick=async()=>{const path=await api.choose_folder();if(path){await excludeFolder(path);draw()}}
+ await draw()
+}
+function syncFilm(){
+ filmOrder=(order.includes(current)?order:photos.map((_,i)=>i)).filter(isShown)
+ const rank=new Map(filmOrder.map((id,n)=>[id,n]))
+ Array.from(strip.children).forEach((b,i)=>{b.hidden=!rank.has(i);b.style.order=rank.get(i)??0})
+ centerFilm()
+}
+function centerFilm(){
+ requestAnimationFrame(()=>{
+  const b=strip.children[current]
+  if(galleryOn||!b||b.hidden)return
+  const r=b.getBoundingClientRect(),s=strip.getBoundingClientRect()
+  strip.scrollLeft+=r.left+r.width/2-s.left-s.width/2
+ })
+}
+function privateCards(){
+ const cards=make('div',panel);cards.className='privateCards'
+ for(const entry of profiles().filter(e=>e.muted||hidden.names.includes(e.name.toLowerCase()))){
+  const b=make('button',cards);avatar(b,entry);make('b',b,entry.label)
+  const open=()=>{
+   dialog(entry.label)
+   const protectedName=hidden.names.includes(entry.name.toLowerCase())
+   if(entry.muted)action('Wieder einblenden',async()=>{el('modal').close();await mutePerson(entry.id,false)})
+   if(protectedName)action('Passwortschutz entfernen',async()=>{el('modal').close();await unhidePerson(entry.id)})
+   else action('Mit Passwort sperren',()=>hidePerson(entry.id))
+   action('Eigenschaften',()=>personProperties(+entry.id))
+   action('Titelbild wählen',()=>chooseCover(+entry.id))
+   action('Zurück',()=>settings(0))
+  }
+  b.onclick=open;b.oncontextmenu=e=>{e.preventDefault();open()}
+ }
+ if(!hidden.unlocked)for(const key of hidden.names){
+  const locked=make('button',cards)
+  make('span',locked,'🔒').className='profilePic';make('b',locked,'Unbekannte Person')
+  locked.onclick=()=>askPassword('Profil entsperren','Passwort eingeben.',async pw=>{
+   if(!await api.unlock(pw))return 'Falsches Passwort.'
+   await refreshLibrary();setTimeout(()=>settings(0),0)
+  });locked.oncontextmenu=e=>{e.preventDefault();locked.click()}
+ }
+ if(hidden.unlocked)action('Profile wieder sperren',async()=>{await toggleHidden();settings(0)})
+}
+async function photoEditor(i){
+ if(busy||!isShown(i)||photos[i].video)return
+ dialog('Foto bearbeiten')
+ const stage=make('div',panel);stage.className='compare'
+ const before=make('img',stage),after=make('img',stage)
+ before.alt='Vorher';after.alt='Nachher'
+ const divider=make('input',panel);divider.type='range';divider.value=50;divider.setAttribute('aria-label','Vorher und nachher')
+ divider.oninput=()=>after.style.clipPath='inset(0 0 0 '+divider.value+'%)';divider.oninput()
+ const status=make('p',panel,'Vorher links · Nachher rechts')
+ const actions=make('div',panel);actions.className='editActions'
+ const auto=make('button',actions,'Automatisch optimieren'),reset=make('button',actions,'Zurücksetzen'),save=make('button',actions,'Kopie speichern')
+ const presets=make('div',panel);presets.className='editActions'
+ let effect='Original',timer,running=false,pending=false,init=true
+ const sliders=['Helligkeit','Kontrast','Sättigung','Schärfe','Wärme','Filterstärke'].map((title,n)=>{
+  const row=make('label',panel);row.className='adjust';make('span',row,title)
+  const s=make('input',row);s.type='range';s.min=n===5?0:-100;s.max=100;s.value=n===5?50:0
+  const val=make('output',row,s.value);s.oninput=()=>{val.value=s.value;queue()}
+  return s
+ })
+ const styles=['none','saturate(1.6) contrast(1.25)','sepia(.4)','hue-rotate(25deg)','grayscale(1)','sepia(1)','blur(1px)']
+ ;['Original','Lebendig','Warm','Kühl','Schwarzweiß','Sepia','Weich'].forEach((name,n)=>{
+  const b=make('button',presets);const img=make('img',b);img.src=photos[i].thumb;img.style.filter=styles[n];make('small',b,name)
+  b.onclick=()=>{effect=name;queue()}
+ })
+ function queue(){
+  for(const b of presets.children)b.classList.toggle('active',b.textContent===effect)
+  clearTimeout(timer);timer=setTimeout(()=>render(),170)
+ }
+ function update(values){
+  sliders.forEach((s,n)=>{s.value=values[n===5?6:n];s.nextSibling.value=s.value})
+  effect=values[5]
+  for(const b of presets.children)b.classList.toggle('active',b.textContent===effect)
+ }
+ async function render(optimize=false,write=false){
+  clearTimeout(timer)
+  if(!stage.isConnected||!el('modal').open)return
+  if(running){pending=true;return}
+  running=true;save.disabled=auto.disabled=true
+  const v=sliders.map(s=>+s.value);v.splice(5,0,effect)
+  try{
+   const r=await api.edit_image(i,v,write,optimize)
+   if(r.error){status.textContent=r.error;return}
+   if(write){status.textContent='Gespeichert · '+r.path;return}
+   if(init){before.src=r.before;init=false}
+   after.src=r.after
+   if(optimize){update(r.values);status.textContent=r.faces?'Optimiert mit lokaler KI-Gesichtserkennung · Vorher links, nachher rechts':'Optimiert nach Helligkeit und Kontrast · Vorher links, nachher rechts'}
+  }catch(e){status.textContent=String(e)}
+  finally{running=false;save.disabled=auto.disabled=false;if(pending){pending=false;queue()}}
+ }
+ auto.onclick=()=>render(true);reset.onclick=()=>{update([0,0,0,0,0,'Original',50]);queue()}
+ save.onclick=()=>render(false,true)
+ update([0,0,0,0,0,'Original',50]);await render()
+}
 function profiles(){
  const entries=new Map()
  function add(id){
@@ -357,7 +494,7 @@ function profiles(){
   return entry
  }
  for(const id of Object.keys(names))if(names[id])add(id)
- for(const p of photos)if(p&&!p.deleted)for(const f of p.faces||[]){
+ for(const [idx,p] of photos.entries())if(p&&!p.deleted&&!ignored.has(idx))for(const f of p.faces||[]){
   const id=String(f[0]),entry=entries.get(id)||add(id)
   if(entry&&!covers[id]&&p.thumb&&p.w&&p.h&&f[3]>0&&f[4]>0&&(!entry.face||f[3]>entry.face[3])){
    entry.photo=p;entry.face=f
@@ -417,9 +554,9 @@ function profileDirectory(){
 }
 async function peopleSettings(){
  const muted=profiles().filter(e=>e.muted)
- if(muted.length){
+ if(muted.length||hidden.names.length){
   make('b',panel,'Ausgeblendete Personen')
-  profileRows(make('div',panel),muted)
+  privateCards()
  }
  make('p',panel,'Als Person anzeigen, wenn ein klares Gesicht auf mindestens so vielen Fotos ist (benannte immer):')
  const select=make('select',panel);for(const n of [2,3,4,6,10,20])make('option',select,n+' Fotos').value=n
@@ -427,10 +564,11 @@ async function peopleSettings(){
  action('Neu sortieren (ohne neu zu scannen)',()=>{el('modal').close();regroupPeople(+select.value)})
 }
 async function refreshLibrary(){
+ if(api.exclusions)ignored=new Set((await api.exclusions()).indices)
  covers=await api.covers();hidden=await api.hidden();own=await api.own_folders()
  Array.from(strip.children).forEach((b,i)=>b.hidden=!isShown(i))
  if(current>=0&&!isShown(current)){current=photos.findIndex((_,i)=>isShown(i));selected.clear();explicitSelection=false;if(current>=0)selected.add(current);pic.removeAttribute('src');el('marks').replaceChildren()}
- gridDirty=true;if(galleryOn)renderGrid();else if(current>=0)select(current,{keep:true})
+ gridDirty=true;if(galleryOn)renderGrid();else if(current>=0){syncFilm();select(current,{keep:true})}
 }
 function addPhoto(item){
  if(loading&&!item.faces.length&&item.analyzed&&(hidden.names.length||hidden.muted?.length)&&!restoring)item.pending=true
@@ -452,11 +590,11 @@ async function select(i,e={}){
  current=i;let ticket=++serial;markSelection()
  Array.from(strip.children).forEach((b,j)=>b.classList.toggle('picked',selected.has(j)))
  if(galleryOn){if(!e.keep&&!e.shiftKey&&!e.ctrlKey)grid.querySelector('button[data-i="'+i+'"]')?.scrollIntoView({block:"nearest"});return}
- strip.children[i].scrollIntoView({block:'nearest',inline:'nearest'})
+ centerFilm()
  el('tools').hidden=false
  el('question').textContent=photos[i].faces.length?'Erkannte Personen bestätigen?':'Ort und Datum prüfen'
  fitWindow()
- el('playClip').hidden=!photos[i].video
+ el('optimize').hidden=!!photos[i].video;el('playClip').hidden=!photos[i].video
  pic.src=photos[i].thumb
  let src=''
  try{src=await api.home_photo(i)}catch{}
@@ -546,10 +684,9 @@ function draw(){
 }
 function step(n){
  if(galleryOn)return select(order[order.indexOf(current)+n])
- let i=current+n;while(photos[i]&&!isShown(i))i+=n
- select(i)
+ const i=filmOrder[filmOrder.indexOf(current)+n];if(i!==undefined)select(i)
 }
-function accept(){if(current<0)return;strip.children[current].classList.add('confirmed');if(current+1<photos.length)step(1);else notice('Auswahl bestätigt')}
+function accept(){if(current<0)return;strip.children[current].classList.add('confirmed');if(filmOrder.indexOf(current)<filmOrder.length-1)step(1);else notice('Auswahl bestätigt')}
 function startImport(){
  loading=true;openLibrary();el('status').textContent='Suche neue Bilder …'
 }
@@ -701,7 +838,7 @@ function edit(focus){if(busy)return notice("Bitte Scan abwarten.");
   return [g,input]
  })
  const list=make('datalist',panel);list.id='people'
- for(const name of new Set(Object.values(names).filter(Boolean)))make('option',list).value=name
+ for(const entry of profiles().filter(e=>!e.muted&&e.name))make('option',list).value=entry.name
  let loc=field('Ort',item.city),dt=field('Datum',item.day);dt.placeholder='TT.MM.JJJJ'
  make('p',panel,'Geänderte Orts- und Datumsfelder gelten für '+selected.size+' Fotos. Namen gelten für die gesamte Gruppe.')
  action('Übernehmen',()=>{let c=loc.value!==item.city,t=dt.value!==item.day;for(let i of selected){if(c)photos[i].city=loc.value.trim();if(t)photos[i].day=dt.value.trim()}
@@ -722,7 +859,7 @@ function settings(tab=2){
  b.onclick=()=>{panel.replaceChildren();for(let x of nav.children)x.classList.toggle('active',x===b)
  if(i===0){toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',profileDirectory);action('Alles neu einscannen',()=>{el('modal').close();rescanAll()});action('Nur Personen neu scannen',()=>{el('modal').close();rebuildPeople()});peopleSettings()}
  if(i===1){toggle('Online-Ortssuche über OpenStreetMap (sendet GPS-Koordinaten oder Ortsnamen an Nominatim)','online');action('Orte aus GPS ergänzen',locatePlaces);make('p',panel,'GPS: '+(photos[current]?.gps||'–'));action('Ort und Datum bearbeiten',()=>{el('modal').close();edit()});aiSettings()}
- if(i===2){let sel=el('mode').cloneNode(true);sel.removeAttribute('id');sel.removeAttribute('onchange');sel.selectedIndex=prefs.mode;panel.append(sel);make('p',panel,'✓  JPG im Zielordner');make('p',panel,'RAW im Unterordner RAW. Videos im Unterordner Videos. Bei Ereignissen bleibt die vorhandene Struktur erhalten. Hochzeit wird auch bei Ort → Datum zusammengehalten.');let ex=make('p',panel);ex.className='amber';sel.onchange=()=>{ex.textContent='Vorschau     '+['Jena / 14.06.2024 / RAW','Martin / Jena / 14.06.2024 / RAW','Martin / RAW','Jena / Hochzeit / Feier'][sel.selectedIndex]};sel.onchange();action('Speichern',()=>{el('mode').selectedIndex=sel.selectedIndex;savePrefs();el('modal').close()})}
+ if(i===2){exclusionsPanel();let sel=el('mode').cloneNode(true);sel.removeAttribute('id');sel.removeAttribute('onchange');sel.selectedIndex=prefs.mode;panel.append(sel);make('p',panel,'✓  JPG im Zielordner');make('p',panel,'RAW im Unterordner RAW. Videos im Unterordner Videos. Bei Ereignissen bleibt die vorhandene Struktur erhalten. Hochzeit wird auch bei Ort → Datum zusammengehalten.');let ex=make('p',panel);ex.className='amber';sel.onchange=()=>{ex.textContent='Vorschau     '+['Jena / 14.06.2024 / RAW','Martin / Jena / 14.06.2024 / RAW','Martin / RAW','Jena / Hochzeit / Feier'][sel.selectedIndex]};sel.onchange();action('Speichern',()=>{el('mode').selectedIndex=sel.selectedIndex;savePrefs();el('modal').close()})}
  if(i===3)targetSettings()
  if(i===5)appearance()
  if(i===6)connectionsPanel()
@@ -730,9 +867,9 @@ function settings(tab=2){
  }})
  nav.children[tab].click()
 }
-window.addEventListener('pywebviewready',start,{once:true});window.onresize=draw
+window.addEventListener('pywebviewready',start,{once:true});window.onresize=()=>{draw();centerFilm()}
 strip.onwheel=e=>{if(!e.ctrlKey)strip.scrollLeft+=e.deltaY}
-document.onkeydown=e=>{if(e.key==='F11'){e.preventDefault();control('full');return}if(setup||el('modal').open||e.target.matches('input,select'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.ctrlKey&&e.key==='o'){e.preventDefault();scan(false)}if(e.ctrlKey&&e.key==='e'){e.preventDefault();edit()}}
+document.onkeydown=e=>{if(e.key==='F11'){e.preventDefault();control('full');return}if(setup||el('modal').open||e.target.matches('input,select'))return;if(e.key==='Escape'&&!galleryOn)toggleGallery(true);if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.ctrlKey&&e.key==='o'){e.preventDefault();scan(false)}if(e.ctrlKey&&e.key==='e'){e.preventDefault();edit()}}
 const grid=el('grid'),gallery=el('gallery'),menu=el('menu')
 let galleryOn=false,order=[],gridDirty=true
 function layoutPhotos(){
@@ -884,7 +1021,7 @@ function toggleGallery(value=!galleryOn){
   if(gridDirty)renderGrid()
   markSelection()
   grid.querySelector('.picked')?.scrollIntoView({block:'nearest'})
- }else if(current>=0){select(current,{keep:true})}
+ }else if(current>=0){syncFilm();select(current,{keep:true})}
  layoutPhotos()
 }
 function changeSize(value,save=true){
@@ -894,14 +1031,14 @@ function changeSize(value,save=true){
 }
 function selectAll(){
  explicitSelection=true
- selected=new Set(galleryOn?order:photos.map((_,i)=>i).filter(isShown));if(current<0&&selected.size)current=selected.values().next().value
+ selected=new Set(galleryOn?order:filmOrder);if(current<0&&selected.size)current=selected.values().next().value
  Array.from(strip.children).forEach((b,i)=>b.classList.toggle('picked',selected.has(i)))
  acknowledge([...selected]);markSelection();notice(selected.size+' ausgewählt')
 }
 function askPassword(title,hint,done){
  dialog(title);make('p',panel,hint)
  const input=field('Passwort','');input.type='password'
- const ok=action('OK',async()=>{const message=await done(input.value);if(message)notice(message);else el('modal').close()})
+ const ok=action('OK',async()=>{const message=await done(input.value);if(message){input.setCustomValidity(message);input.reportValidity();input.oninput=()=>input.setCustomValidity('')}else el('modal').close()})
  input.onkeydown=e=>{if(e.key==='Enter')ok.click()}
  input.focus()
 }
@@ -943,27 +1080,28 @@ async function markPerson(index){
  if(busy||!isShown(index))return notice('Bitte laufenden Vorgang abwarten.')
  const photo=photos[index]
  dialog('Person markieren')
- const hint=make('p',panel,'Ziehe mit der Maus einen Rahmen um das Gesicht. Die Zuordnung gilt nur für dieses Foto.')
+ const hint=make('p',panel,'Gesichtsrahmen anklicken oder einen neuen Rahmen ziehen. Die Zuordnung gilt nur für dieses Foto.')
  const stage=make('div',panel);stage.className='markStage'
  const image=make('img',stage)
  image.draggable=false;image.src=photo.thumb
  const box=make('div',stage);box.className='markBox';box.hidden=true
  const input=field('Name','');input.placeholder='Namen auswählen oder neu eingeben';input.maxLength=100
- const choices=profiles().filter(e=>e.name&&!e.muted&&e.name===e.label)
+ let profile=null,replace=null
+ const choices=profiles().filter(e=>!e.muted)
  const toggle=make('button',input.parentNode,'Namen ▾');input.style.minWidth='0'
  const list=make('div',panel);list.className='profileChoices';list.hidden=true
  function suggest(query){
   list.replaceChildren();list.hidden=false
-  for(const entry of choices.filter(e=>e.name.toLowerCase().includes(query.trim().toLowerCase()))){
-   const b=make('button',list);avatar(b,entry);make('span',b,entry.name)
-   b.onclick=()=>{input.value=entry.name;list.hidden=true;valid();input.focus()}
+  for(const entry of choices.filter(e=>e.label.toLowerCase().includes(query.trim().toLowerCase()))){
+   const b=make('button',list);avatar(b,entry);make('span',b,entry.label)
+   b.onclick=()=>{profile=+entry.id;input.value=entry.label;list.hidden=true;valid();input.focus()}
   }
   if(!list.children.length)make('p',list,'Kein Treffer. Du kannst einen neuen Namen eingeben.')
   list.scrollIntoView({block:'nearest'})
  }
- toggle.onclick=()=>{if(list.hidden)suggest('');else list.hidden=true}
+ toggle.onclick=()=>{if(list.hidden||input.value)suggest('');else list.hidden=true}
  input.onclick=()=>suggest(input.value)
- input.addEventListener('input',()=>suggest(input.value))
+ input.addEventListener('input',()=>{profile=null;suggest(input.value)})
  const msg=make('p',panel);msg.setAttribute('role','alert')
  const buttons=make('div',panel);buttons.className='row'
  const cancel=make('button',buttons,'Abbrechen');cancel.onclick=()=>el('modal').close()
@@ -977,6 +1115,12 @@ async function markPerson(index){
   const b=make('div',stage);b.className='markBox existing'
   place(b,[x/photo.w,y/photo.h,w/photo.w,h/photo.h])
   make('small',b,names[g]||'Person '+(g+1))
+  b.style.pointerEvents='auto';b.style.cursor='pointer'
+  b.onpointerdown=e=>e.stopPropagation()
+  b.onclick=()=>{
+   replace=g;rect=[x/photo.w,y/photo.h,w/photo.w,h/photo.h];place(box,rect);box.hidden=false
+   profile=null;input.value='';valid();suggest('');input.focus()
+  }
   if(manual==='manual'){
    const del=make('button',panel,(names[g]||'Person '+(g+1))+' – Markierung auf diesem Foto entfernen')
    del.onclick=()=>submit(g)
@@ -988,7 +1132,7 @@ async function markPerson(index){
  }
  stage.onpointerdown=e=>{
   if(e.button!==0||working||!e.isPrimary)return
-  stage.setPointerCapture(e.pointerId);start=point(e);rect=null;box.hidden=true;msg.textContent='';valid()
+  replace=null;stage.setPointerCapture(e.pointerId);start=point(e);rect=null;box.hidden=true;msg.textContent='';valid()
  }
  stage.onpointermove=e=>{
   if(!start||!stage.hasPointerCapture(e.pointerId))return
@@ -1011,13 +1155,14 @@ async function markPerson(index){
   if(working)return
   working=true;valid()
   try{
-   const r=await api.manual_person(index,input.value,rect,remove)
+   const r=await api.manual_person(index,input.value,rect,remove,profile,replace)
    if(r.error){msg.textContent=r.error;return}
    names=r.names;photo.faces=r.faces
    if(stage.isConnected)el('modal').close()
    await refreshLibrary();draw();notice(remove===null?'Person zugeordnet':'Markierung entfernt')
   }finally{working=false;valid()}
  }
+ suggest('')
  const src=await api.home_photo(index)
  if(src&&stage.isConnected&&!rect&&!start)image.src=src
 }
@@ -1246,6 +1391,7 @@ function showMenu(e){
   item('Fotos zum Ausblenden auswählen …','',()=>{switchSection('Orte',target.dataset.city);notice('Fotos auswählen, dann Rechtsklick → Auswahl ausblenden …')})
  }else if(folder!==undefined){
   if(prefs.nasImport)item('Ordner auf NAS zusammenführen …','',()=>mergeNas(folder))
+  item('Ordner ignorieren …','',()=>excludeFolder(null,false,+target.dataset.anchor))
   item('Ordner umbenennen …','',()=>renameEntry(+target.dataset.anchor,true))
   item('GPS für Ordner · Google Maps …','',()=>mapGps(photos.map((_,i)=>i).filter(i=>photos[i].folder===folder&&!inOwn(i))))
   item('Ordner ausblenden …','',()=>hideEvent(folder,+target.dataset.anchor))
@@ -1262,6 +1408,7 @@ function showMenu(e){
   if(section==='Ordner')item('Ordner umbenennen …','',()=>renameEntry(markedIndex,true))
   item('GPS für Auswahl · Google Maps …','',()=>mapGps([...selected]))
   if(section==='Ordner')item('Ordner ausblenden …','',()=>hideEvent(album,markedIndex))
+  if(!photos[markedIndex].video)item('Foto bearbeiten …','',()=>photoEditor(markedIndex))
   item('Person markieren','',()=>markPerson(markedIndex))
   item('Ort zuordnen','',()=>assignLocation([markedIndex]))
   if(selected.size>1)item('Ort für Auswahl zuordnen','',()=>assignLocation([...selected]))
@@ -1626,7 +1773,7 @@ function nasMode(){
  if(el('sortMode').selectedOptions[0].disabled)el('sortMode').selectedIndex=0
  el('launch').firstChild.textContent=on?(prefs.nasImport?'Jetzt abgleichen ':'Speichern und abgleichen '):prefs.source?'Nur neue Bilder scannen ':'Fotothek erstellen '
 }
-async function restoreRows(){restoring=true;try{await api.restore_library()}finally{restoring=false}}
+async function restoreRows(){ignored=new Set();restoring=true;try{await api.restore_library()}finally{restoring=false}}
 let meterRun=0
 async function withProgress(title,work,delay=false){
  const box=el('scanBox'),bar=el('scanBar'),stop=el('scanStop'),started=Date.now(),run=++meterRun
