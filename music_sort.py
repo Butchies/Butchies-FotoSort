@@ -144,8 +144,9 @@ def organize(catalog,root):
         a['reason']=reason
         if a.get('hint')==pid:a['hint']=None
     pending={}
-    for k,(file,tag,folder) in candidates.items():
+    for n,(k,(file,tag,folder)) in enumerate(candidates.items()):
         a=local[k]
+        catalog.report('Titel zuordnen',n,len(candidates),a['name'])
         match=hits(tag) or hits(file)
         text=hits(a.get('ocr','')) if data.get('ocr',True) else set()
         if text:match=match|text
@@ -175,7 +176,8 @@ def organize(catalog,root):
         p=projects[pid]
         if not any(p.get(x) for x in ('edited','notes','channels','link','lyrics','history','created')):del projects[pid]
     copied=errors=unresolved=0
-    for a in local.values():
+    for n,a in enumerate(local.values()):
+        catalog.report('Projektkopien prüfen',n,len(local),a['name'])
         p=projects[a['project']]
         if p['title']==UNKNOWN:
             unresolved+=1

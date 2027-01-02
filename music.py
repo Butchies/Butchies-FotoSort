@@ -157,6 +157,7 @@ class Music:
         self.path=path
         self.data=json.loads(path.read_text('utf8')) if path.exists() else dict(view=0,artist='Butchies Groove',projects={},assets={},roots=[],hover=True)
         self.server=None
+        self.report=lambda *args:None
         self.url=''
     def close(self):
         if self.server:
@@ -201,7 +202,10 @@ class Music:
             for parent,dirs,names in os.walk(root):
                 dirs[:]=[d for d in dirs if d.lower() not in ('ausgeblendet','_fotosort_papierkorb',OUTPUT.casefold()) and not (Path(parent)/d).is_symlink() and not getattr(Path(parent)/d,'is_junction',lambda:False)()]
                 for name in names:yield Path(parent)/name
-        for p in (walk() if files is None else files):
+        self.report('Musikdateien suchen')
+        batch=list(walk()) if files is None else files
+        for position,p in enumerate(batch):
+            self.report('Titel und Cover prüfen',position,len(batch),p.name)
             if p.suffix.lower() not in TYPES or p.is_symlink():continue
             try:
                 if p.resolve(strict=True)!=p or not p.is_relative_to(root):continue
@@ -279,11 +283,14 @@ class Music:
         if packed:
             with zipfile.ZipFile(dest,'x',allowZip64=True) as z:
                 z.writestr('Projekt.json',info)
-                for p,target in items:z.write(p,target.as_posix())
+                for n,(p,target) in enumerate(items):
+                    self.report('ZIP erstellen',n,len(items),p.name)
+                    z.write(p,target.as_posix())
         else:
             dest.mkdir()
             (dest/'Projekt.json').write_text(info,'utf8')
-            for p,target in items:
+            for n,(p,target) in enumerate(items):
+                self.report('Projekt exportieren',n,len(items),p.name)
                 out=dest/target
                 out.parent.mkdir(exist_ok=True,parents=True)
                 if out.resolve()!=out:raise ValueError('Ziel geändert.')

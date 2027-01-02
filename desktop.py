@@ -35,13 +35,27 @@ def jpg(im):
     return 'data:image/jpeg;base64,'+base64.b64encode(stream.getvalue()).decode()
 
 
+def media_day(path):
+    """Use only an unambiguous date in a file or its immediate folder."""
+    for text in (path.stem,path.parent.name):
+        if len(re.findall(r'(?<!\d)(?:19|20)\d{2}(?!\d)',text))>1:return ''
+        for pattern,fmt in [(r'(?<!\d)((?:19|20)\d\d)[. _-]?(\d\d)[. _-]?(\d\d)(?!\d)','%Y%m%d'),
+                            (r'(?<!\d)(\d\d)[. _-](\d\d)[. _-]((?:19|20)\d\d)(?!\d)','%d%m%Y')]:
+            hits=re.findall(pattern,text)
+            if len(hits)>1:return ''
+            if hits:
+                try:return datetime.strptime(''.join(hits[0]),fmt).strftime('%d.%m.%Y')
+                except ValueError:pass
+    return ''
+
+
 def metadata(p):
     if p.suffix.lower() in VIDEOS:
         try:
             when,gps=videomedia.read(p)
-            return when.strftime('%d.%m.%Y') if when else '',gps
+            return when.strftime('%d.%m.%Y') if when else media_day(p),gps
         except (OSError,ValueError,StopIteration):
-            return '',''
+            return media_day(p),''
     gps=day=''
     try:
         with Image.open(p) as f:
@@ -49,10 +63,16 @@ def metadata(p):
             coords=ex.get_ifd(34853)
             if coords:
                 gps=' '.join(str(coords.get(i,'')) for i in [2,1,4,3])
-            day=datetime.strptime(ex.get_ifd(34665)[36867][:10],'%Y:%m:%d').strftime('%d.%m.%Y')
+            sub=ex.get_ifd(34665)
+            for raw in (sub.get(36867),ex.get(36867),sub.get(36868)):
+                if not raw:continue
+                try:
+                    day=datetime.strptime(raw[:10],'%Y:%m:%d').strftime('%d.%m.%Y')
+                    break
+                except (ValueError,TypeError):pass
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         pass
-    return day,gps
+    return day or media_day(p),gps
 
 
 def clean_path(value):
@@ -209,6 +229,8 @@ class Studio:
             if self._songs is None:
                 self._songs=music.Music(CONFIG.with_name('music.json'))
             songs=self._songs
+            songs.report=lambda *args:self._report(*args,canStop=False)
+            if action!='list':songs.report('Musikauswahl vorbereiten …')
             args=args or {}
             pid=args.get('id','')
             msg=''
@@ -346,12 +368,14 @@ class Studio:
             return dict(error='Bitte laufenden Vorgang abwarten.')
         try:
             self._stop.clear()
+            self._report('Fotodaten laden')
             changed={}
             missing=0
             with self._db() as db:
                 rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos')]
                 db.execute('DELETE FROM places')
             for number,(idx,path,item) in enumerate(rows):
+                self._report('Datum und GPS abgleichen',number,len(rows),path.name,f'{missing} nicht erreichbar')
                 if self._stop.is_set():
                     break
                 if item.get('deleted'):
@@ -366,8 +390,6 @@ class Studio:
                     with self._db() as db:
                         db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
                     changed[idx]=new
-                if number%50==0:
-                    window.evaluate_js(f"el('status').textContent='Abgleich {number+1} / {len(rows)}'")
             return dict(photos=changed,missing=missing,stopped=self._stop.is_set())
         finally:
             self._busy.release()
@@ -764,6 +786,7 @@ class Studio:
             return dict(error='Bitte laufenden Vorgang abwarten.')
         try:
             self._stop.clear()
+            self._report('Ortsdaten vorbereiten')
             return self._place_suggestions()
         finally:
             self._busy.release()
@@ -771,24 +794,23 @@ class Studio:
     def _place_suggestions(self,start=0,root=None):
         with self._db() as db:
             names=self._state(db,'names',{})
-            private=set(self._hidden(db)['names']+self._state(db,'muted',[]))
+            private=set(self._hidden(db)['names']+self._state(db,'muted',[])+self._state(db,'own',[]))
             rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
         blocked=set(self.exclusions()['indices'])
-        rows=[r for r in rows if r[0] not in blocked and not r[2].get('deleted') and (root is None or r[1].is_relative_to(root))]
+        rows=[r for r in rows if r[0] not in blocked and not r[2].get('deleted') and (root is None or r[1].is_relative_to(root))
+              and not any(names.get(str(f[0]),'').strip().lower() in private for f in r[2]['faces'])]
         todo=[r for r in rows if r[0]>=start and not (r[2].get('gps') or r[2].get('city') or r[2].get('suggest'))]
         error=''
         if todo:
-            def status(text):
-                self._report(text)
-                window.evaluate_js("el('status').textContent="+json.dumps(text))
             def load(path,item):
                 image=rotation.turned(preview(path),item.get('turns',0))
                 return image,offline.features(image,[f[1:5] for f in item['faces']],item['w'])
             buildings=offline.Buildings()
             times={}
             per_city={}
-            status('Lerne bekannte Orte …')
-            for idx,path,item in rows:
+            known_rows=[r for r in rows if r[2].get('city')]
+            for pos,(idx,path,item) in enumerate(known_rows):
+                self._report('Bekannte Orte vergleichen',pos,len(known_rows),path.name)
                 if self._stop.is_set():
                     break
                 if not item.get('city'):
@@ -805,6 +827,7 @@ class Studio:
                         per_city[item['city']]=per_city.get(item['city'],0)+1
                     except Exception:
                         pass
+            self._report('Texterkennung laden …')
             try:
                 signs=offline.Signs()
             except Exception as exc:
@@ -813,7 +836,7 @@ class Studio:
             for number,(idx,path,item) in enumerate(todo):
                 if self._stop.is_set():
                     break
-                self._report('Ortsvorschläge prüfen',number,len(todo))
+                self._report('Ortsvorschläge prüfen',number,len(todo),path.name,'GPS, Aufnahmezeit, Gebäude und Schilder')
                 try:
                     if metadata(path)[1]:     # hat inzwischen GPS
                         continue
@@ -858,28 +881,35 @@ class Studio:
                 db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
         return done
 
-    def locate(self):
+    def locate(self,once=None):
         """Für Fotos ohne Ort den Namen aus den GPS-Daten holen. Handeinträge bleiben."""
         if not self._locating.acquire(False):
             return ''
         try:
+            self._report('GPS-Daten lesen',canStop=False)
+            allow=set(once) if once is not None else None
             with self._db() as db:
+                names=self._state(db,'names',{})
+                private=set(self._hidden(db)['names']+self._state(db,'muted',[])+self._state(db,'own',[]))
                 rows=[(i,json.loads(d)) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')]
                 known=dict(db.execute('SELECT key,name FROM places'))
             todo=[]
             for idx,item in rows:
+                if allow is not None and idx not in allow:continue
+                if any(names.get(str(f[0]),'').strip().lower() in private for f in item.get('faces',[])):continue
                 point=places.coordinates(item.get('gps'))
                 if point and not item.get('city') and not item.get('deleted'):
                     todo.append((idx,point))
             found=failures=0
-            for idx,(lat,lon) in todo:
+            for n,(idx,(lat,lon)) in enumerate(todo):
+                self._report('GPS-Orte ermitteln',n,len(todo),detail=f'{found} Orte gefunden',canStop=False)
                 key=f'{lat:.2f},{lon:.2f}'   # etwa 1 km: spart Anfragen
                 if key not in known:
-                    if not self._prefs['online']:
+                    if allow is None and not self._prefs['online']:
                         continue
                     try:
                         time.sleep(1.1)
-                        if not self._prefs['online']:
+                        if allow is None and not self._prefs['online']:
                             break
                         known[key]=places.lookup(lat,lon)
                         failures=0
@@ -902,9 +932,23 @@ class Studio:
                     db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
                 found+=1
                 window.evaluate_js(f'setCity({idx},{json.dumps(name)})')
+            self._report('GPS-Orte ermittelt',len(todo),len(todo),canStop=False)
             return f'{found} Orte aus GPS ergänzt' if found else ''
         finally:
             self._locating.release()
+
+    def find_place_once(self,text):
+        if not text.strip() or len(text)>120:return dict(error='Ortsnamen prüfen.')
+        if not self._locating.acquire(False):return dict(error='Ortsabgleich läuft.')
+        try:
+            self._report('Ortsnamen online prüfen',detail=text,canStop=False)
+            time.sleep(1.1)
+            point=places.find(text.strip())
+            if not point:return dict(error='Kein Treffer')
+            time.sleep(1.1)
+            return dict(city=places.lookup(*point))
+        except (OSError,ValueError):return dict(error='Ortssuche nicht erreichbar.')
+        finally:self._locating.release()
 
     def _wait_idle(self):
         while self._busy.locked():
@@ -956,6 +1000,7 @@ class Studio:
 
     def _regroup(self,db,review=False,ai=None):
         """Alle gespeicherten Gesichter gemeinsam zu Personen sortieren."""
+        self._report('Gesichtsmerkmale laden',canStop=False)
         names={int(k):v for k,v in self._state(db,'names',{}).items() if v.strip()}
         rows={i:json.loads(d) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')}
         faces=[]
@@ -989,11 +1034,14 @@ class Studio:
             faces.append(dict(photo=-len(faces)-1,label=label,vector=np.frombuffer(vector,dtype='<f4'),
                               good=True,usable=True,crop='',quality=0))
         private=set(self._state(db,'muted',[])+self._hidden(db)['names']+self._state(db,'own',[]))
-        persons=group_faces(faces,ignored,self._state(db,'min_photos',4))
+        def grouping(done,total):
+            if review and self._stop.is_set():raise InterruptedError('Personenscan angehalten.')
+            self._report('2/3 · Gesichter gruppieren' if review else 'Gesichter gruppieren',done,total,detail=f'{len(faces)} Gesichter im Vergleich',canStop=review)
+        persons=group_faces(faces,ignored,self._state(db,'min_photos',4),progress=grouping)
         if review:
             def progress(i,total):
                 if self._stop.is_set():raise InterruptedError('Intensivsuche angehalten.')
-                window.evaluate_js(f"el('status').textContent='3/3 Intensivsuche · {i+1} von {total} offenen Gesichtern'")
+                self._report('3/3 · Intensivsuche',i,total,detail='Noch nicht zugeordnete Gesichter')
             intensive(faces,persons,ignored,private,ai,progress)
         queue=[]
         named={}
@@ -1044,8 +1092,9 @@ class Studio:
             if gid in reserved:
                 db.execute('INSERT OR IGNORE INTO face_covers VALUES (?,?,?)',(gid,1e12,cover))
         changed={}
-        for idx,found in assigned.items():
+        for pos,(idx,found) in enumerate(assigned.items()):
             item=rows[idx]
+            self._report('Zuordnungen speichern',pos,len(assigned),item.get('name',''),canStop=False)
             manual=[f for f in item['faces'] if f[6:]==['manual']]
             found[:]=manual+[f for f in found if all(m[0]!=f[0] for m in manual)]
             # Keep named assignments even when a scan missed the face.
@@ -1124,6 +1173,7 @@ class Studio:
             return dict(error='Bitte laufenden Vorgang abwarten.')
         try:
             self._stop.clear()
+            self._report('Personenscan vorbereiten')
             with self._db() as db:
                 rows=[(i,Path(p),json.loads(d)) for i,p,d in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
                 # abgebrochenen Lauf fortsetzen
@@ -1131,6 +1181,7 @@ class Studio:
                 self._set_state(db,'run',run)
             blocked=set(self.exclusions()['indices'])
             rows=[r for r in rows if r[0] not in blocked and not r[2].get('deleted')]
+            self._report('Gesichtserkennung starten',0,len(rows))
             ai=Faces()
             errors=0
             for number,(idx,path,item) in enumerate(rows):
@@ -1138,8 +1189,7 @@ class Studio:
                     return dict(error='Angehalten. Beim nächsten Start geht es an dieser Stelle weiter.')
                 if item.get('run')==run:
                     continue
-                if number%10==0:
-                    window.evaluate_js(f"el('status').textContent='1/3 Gesichter suchen {number+1} / {len(rows)}'")
+                self._report('1/3 · Gesichter suchen',number,len(rows),path.name,f'{errors} Lesefehler')
                 try:
                     im=rotation.turned(preview(path),item.get('turns',0))
                     with self._db() as db:
@@ -1150,7 +1200,7 @@ class Studio:
                     errors+=1
                     if errors>max(20,len(rows)//10):
                         return dict(error='Zu viele Fotos nicht lesbar. NAS erreichbar?')
-            window.evaluate_js("el('status').textContent='2/3 Personen einsortieren …'")
+            self._report('2/3 · Personen vorbereiten')
             with self._db() as db:
                 try:result=self._regroup(db,review=True,ai=ai)
                 except InterruptedError as exc:return dict(error=str(exc))
@@ -1804,7 +1854,7 @@ class Studio:
                         result+=' · '+proposals['error']
             else:
                 result='Gestoppt · '+result
-            return dict(message=result)
+            return dict(message=result,addedFrom=None if self._stop.is_set() else start)
         except Exception as exc:
             return dict(error='NAS-Import angehalten · '+str(exc))
         finally:
@@ -1865,7 +1915,7 @@ class Studio:
                 if self._stop.is_set():
                     break
                 self._report('Fotos und Gesichter analysieren' if recognize else 'Fotos einlesen',
-                             i,len(batch),detail=f'{added} neu · {skipped} bekannt · {errors} Fehler')
+                             i,len(batch),p.name,detail=f'{added} neu · {skipped} bekannt · {errors} Fehler')
                 if p in known:
                     skipped+=1
                     if skipped%500==0:
@@ -2251,7 +2301,7 @@ class Studio:
             with self._db() as db:
                 names=self._state(db,'names',{})
                 blocked=set(self._state(db,'muted',[])+([] if self._unlocked else self._hidden(db)['names']))
-                for k,step in changes.items():
+                for pos,(k,step) in enumerate(changes.items()):
                     try:
                         i=int(k)
                         if not 0<=i<len(self._files) or step not in (-1,1,2):raise ValueError('Auswahl ungültig')
@@ -2260,6 +2310,7 @@ class Studio:
                         if not row or Path(row[0])!=path:raise ValueError('Auswahl geändert')
                         data=json.loads(row[1])
                         if data.get('deleted') or data.get('video') or data.get('pending') or any(names.get(str(f[0]),'').strip().lower() in blocked for f in data['faces']):continue
+                        self._report('Ausrichtung prüfen' if suggest else 'Bilder drehen',pos,len(changes),path.name,canStop=False)
                         if suggest:
                             if data.get('orientationFixed') or data['h']<=data['w'] or not data.get('thumb'):continue
                             with Image.open(io.BytesIO(base64.b64decode(data['thumb'].split(',')[1]))) as thumb:
@@ -2557,6 +2608,7 @@ class Studio:
             if archived_path(self._dest):
                 return 'Ausgeblendet ist nur zum Ausblenden vorgesehen. Bitte ein anderes Kopierziel wählen.'
             try:
+                self._report('Kopien vorbereiten',canStop=False)
                 events=self._events(selected,mode)
             except (ValueError,OSError) as exc:
                 return str(exc)
@@ -2597,7 +2649,8 @@ class Studio:
             count=errors=0
             reason=''
             self._stop.clear()
-            for src,out in sorted(plan):
+            for pos,(src,out) in enumerate(sorted(plan)):
+                self._report('Dateien kopieren',pos,len(plan),src.name,f'{count} kopiert · {errors} Fehler')
                 if self._stop.is_set():
                     break
                 try:

@@ -293,8 +293,102 @@ function isShown(i){
  return hidden.unlocked||!p.faces.some(f=>hidden.names.includes((names[f[0]]||'').trim().toLowerCase()))
 }
 function setCity(i,name){if(photos[i]&&!photos[i].city)photos[i].city=name}
-async function locatePlaces(){
- const message=await api.locate()
+let importedFrom=null
+function afterScan(first){
+ if(first==null)return
+ const box=el('scanBox')
+ if(box.open){box.addEventListener('close',()=>afterScan(first),{once:true});return}
+ if(busy||el('modal').open)return
+ const ids=photos.map((_,i)=>i).filter(i=>i>=first&&isShown(i)&&!inOwn(i)&&!photos[i].city)
+ if(!ids.length)return notice('Keine fehlenden Orte in dieser Auswahl.')
+ const gps=ids.filter(i=>photos[i].gps)
+ dialog('Fehlende Orte ergänzen')
+ make('p',panel,ids.length+' Medien ohne Ort · '+gps.length+' mit GPS. Möchtest du online nach Orten suchen?')
+ make('p',panel,'Nur die GPS-Koordinaten oder ein von dir eingegebener Ortsname werden an OpenStreetMap (Nominatim) gesendet. Keine Bilder. Die Einstellung bleibt unverändert.')
+ if(gps.length)action('GPS einmalig online abgleichen',async()=>{
+  el('modal').close()
+  await locatePlaces(gps)
+  if(ids.some(i=>!photos[i].city))reviewDays(ids)
+ })
+ action('Nach Datum prüfen · Ort eingeben oder online suchen',()=>reviewDays(ids))
+ make('button',panel,'Später').onclick=()=>el('modal').close()
+}
+function reviewDays(ids){
+ const groups=new Map(),known=new Map()
+ for(const i of ids){
+  const p=photos[i]
+  if(p.city||!isShown(i)||inOwn(i))continue
+  const key=[p.day||'Ohne Datum',p.importFolder||p.folder].filter(Boolean).join(' · ')
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(i)
+ }
+ if(!groups.size){el('modal').close();return notice('Orte ergänzt')}
+ photos.forEach((p,i)=>{
+  if(p.city&&p.day&&isShown(i)&&!inOwn(i)){
+   if(!known.has(p.day))known.set(p.day,new Set())
+   known.get(p.day).add(p.city)
+  }
+ })
+ dialog('Orte nach Aufnahmetag prüfen')
+ const stamp=k=>k.slice(0,10).split('.').reverse().join('')
+ const keys=[...groups.keys()].sort((a,b)=>stamp(a).localeCompare(stamp(b)))
+ const select=choiceField('Tag und Ordner',keys.map(k=>[k,k+' ('+groups.get(k).length+')']),keys[0])
+ const hint=make('p',panel),all=make('button',panel,'Gruppe auswählen'),grid=make('div',panel)
+ grid.style.cssText='display:flex;flex-wrap:wrap;gap:8px;max-height:25vh;overflow:auto'
+ const input=field('Ort','')
+ input.maxLength=120
+ make('p',panel,'Online-Suche sendet nur den eingegebenen Ortsnamen an OpenStreetMap. Speichern ändert nur die Fotothek.')
+ const msg=make('p',panel)
+ const search=action('Ort online prüfen',async()=>{
+  const text=input.value.trim()
+  if(!text)return input.focus()
+  const r=await liveProgress('Ortsnamen prüfen',()=>api.find_place_once(text),false)
+  if(r.city)input.value=r.city
+  msg.textContent=r.error||r.city||'Kein Treffer'
+  update()
+ })
+ const marked=new Set()
+ const save=action('Ort übernehmen',async()=>{
+  const city=input.value.trim()
+  save.disabled=true
+  const r=await liveProgress('Ort zuordnen',()=>api.assign_location([...marked],city,false),false)
+  if(r.error){msg.textContent=r.error;update();return}
+  for(const i of r.changed)photos[i].city=city
+  await refreshLibrary()
+  reviewDays(ids)
+ })
+ function update(){
+  save.disabled=!marked.size||!input.value.trim()
+  save.textContent='Ort übernehmen ('+marked.size+')'
+  search.disabled=!input.value.trim()
+  all.textContent=marked.size===groups.get(select.value).length?'Auswahl aufheben':'Gruppe auswählen'
+ }
+ all.onclick=()=>{
+  const on=marked.size!==groups.get(select.value).length
+  marked.clear()
+  if(on)for(const i of groups.get(select.value))marked.add(i)
+  for(const c of grid.querySelectorAll('input'))c.checked=on
+  update()
+ }
+ input.oninput=update
+ select.onchange=()=>{
+  grid.replaceChildren();marked.clear();msg.textContent=''
+  const group=groups.get(select.value),cities=known.get(photos[group[0]].day)
+  input.value=cities?.size===1?[...cities][0]:''
+  hint.textContent=cities?.size>1?'Mehrere Orte am selben Tag. Bitte einzeln auswählen.':input.value?'Vorschlag vom selben Tag. Bitte passende Bilder auswählen.':'Passende Bilder auswählen und Ort eingeben.'
+  for(const i of group){
+   const label=make('label',grid),check=make('input',label),img=make('img',label)
+   check.type='checkbox';check.onchange=()=>{check.checked?marked.add(i):marked.delete(i);update()}
+   img.loading='lazy';img.src=photos[i].thumb;img.alt=label.title=photos[i].name
+   img.style.cssText='width:90px;height:68px;object-fit:contain'
+  }
+  update()
+ }
+ select.onchange()
+}
+async function locatePlaces(once=null){
+ const locate=()=>Array.isArray(once)?api.locate(once):api.locate()
+ const message=await (busy||el('scanBox').open?locate():liveProgress('GPS-Orte ermitteln',locate,false))
  if(!message)return
  gridDirty=true;if(galleryOn&&!busy){const top=grid.scrollTop;renderGrid();grid.scrollTop=top}
  notice(message)
@@ -310,13 +404,13 @@ async function resyncData(){
  busy=true;el('open').textContent='Stopp'
  let message=''
  try{
-  const result=await api.resync()
+  const result=await liveProgress('Fotothek abgleichen',()=>api.resync())
   if(result.error)return notice(result.error)
   if(result.stopped)return notice('Abgebrochen')
   for(const [i,data] of Object.entries(result.photos))if(photos[i])Object.assign(photos[i],data)
   message=Object.keys(result.photos).length+' aktualisiert · '+result.missing+' nicht erreichbar'
   if(prefs.source){
-   const scanned=await api.scan(prefs.source,el('path').value||'',prefs.recursive!==false,prefs.recognize!==false);message+=' · '+scanned
+   const scanned=await liveProgress('Neue Medien suchen',()=>api.scan(prefs.source,el('path').value||'',prefs.recursive!==false,prefs.recognize!==false));message+=' · '+scanned
    if(scanned.startsWith('Gestoppt'))return notice(scanned)
   }
  }finally{busy=false;loading=false;openButton();el('status').textContent=photos.length+' Fotos'}
@@ -327,7 +421,7 @@ async function aiPlaces(){
  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
  busy=true;el('open').textContent='Stopp'
  let result
- try{result=await api.ai_places()}finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
+ try{result=await liveProgress('Orte erkennen',()=>api.ai_places())}finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
  if(result.error)notice(result.error)
  const list=result.suggestions||[]
  if(!list.length){if(!result.error)notice('Keine neuen Vorschläge');return}
@@ -335,7 +429,7 @@ async function aiPlaces(){
  const boxes=list.map(s=>{
   const row=make('label',panel),cb=make('input',row),img=make('img',row)
   cb.type='checkbox';cb.checked=false;img.src=s.thumb;img.style.width='90px'
-  row.append(s.city+' · '+s.why+' · '+s.name);return [s.index,cb]
+  row.append((photos[s.index].day||'Ohne Datum')+' · '+s.city+' · '+s.why+' · '+s.name);return [s.index,cb]
  })
  const finish=async()=>{
   const done=await api.apply_places(boxes.filter(b=>b[1].checked).map(b=>b[0]),boxes.filter(b=>!b[1].checked).map(b=>b[0]))
@@ -345,6 +439,7 @@ async function aiPlaces(){
  action('Angehakte übernehmen, Rest verwerfen',finish)
 }
 function aiSettings(){
+ action('Fehlende Orte nach Datum prüfen',()=>{el('modal').close();afterScan(0)})
  make('p',panel,'FotoSort vergleicht lokal Ordnernamen, Ortsschilder, bekannte Gebäude und Aufnahmen desselben Tages. Prüfe jeden Vorschlag. Bei widersprüchlichen Hinweisen bleibt der Ort offen.')
  action('Orte per KI bestimmen',()=>{el('modal').close();aiPlaces()})
 }
@@ -395,7 +490,7 @@ function personProperties(id){
   else if(!await setTarget(el('path').value,notice))return
   const mine=photos.map((_,i)=>i).filter(i=>isShown(i)&&photos[i].faces.some(f=>f[0]===person))
   busy=true;el('open').textContent='Stopp'
-  try{notice(await api.export(mine.map(i=>[i,photos[i].city,photos[i].day]),{[person]:name},1))}
+  try{notice(await liveProgress('Dateien kopieren',()=>api.export(mine.map(i=>[i,photos[i].city,photos[i].day]),{[person]:name},1)))}
   finally{busy=false;openButton()}
  })
  make('p',panel,'Auf dem Laufwerk entsteht im Zielordner: Name / Ort / Datum. Die Originale bleiben, wo sie sind.')
@@ -420,7 +515,7 @@ function applyPeople(result){
 }
 async function regroupPeople(min){
  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
- const result=await api.regroup(min)
+ const result=await liveProgress('Personen neu sortieren',()=>api.regroup(min),false)
  if(result.error)return notice(result.error)
  applyPeople(result);notice('Personen neu sortiert')
 }
@@ -1013,7 +1108,7 @@ async function copyFiles(){
  if(el('path').value.trim()){if(!await setTarget(el('path').value,notice))return}
  else if(!await destination())return
  busy=true;el('open').textContent='Stopp'
- try{notice(await api.export([...selected].filter(isShown).map(i=>[i,photos[i].city,photos[i].day]),names,prefs.mode))}
+ try{notice(await liveProgress('Dateien kopieren',()=>api.export([...selected].filter(isShown).map(i=>[i,photos[i].city,photos[i].day]),names,prefs.mode)))}
  finally{busy=false;openButton()}
 }
 function dialog(title,menu=false){el('title').textContent=title;nav.hidden=!menu;nav.replaceChildren();panel.replaceChildren();el('modal').showModal()}
@@ -1070,7 +1165,7 @@ async function musicCall(action,args={},redraw=true){
  const info=el('status')
  try{
   info.textContent='Musik · Bitte warten …'
-  const r=await api.music(action,args)
+  const r=await (['rescan','import','files','export','zip'].includes(action)?liveProgress('Musikprojekte',()=>api.music(action,args),false):api.music(action,args))
   if(r.error){if(el('modal').open)make('p',panel,r.error);else notice(r.error);return}
   if(!r.data)return r
   musicData=r.data;mBase=r.base;mChannels=r.channels
@@ -1638,7 +1733,7 @@ async function rebuildPeople(show=true){
  busy=true;el('open').textContent='Stopp'
  faceQueue=[]
  try{
-  const result=await api.rebuild()
+  const result=await liveProgress('Personenscan',()=>api.rebuild())
   if(result.error){notice(result.error);return false}
   for(const [i,data] of Object.entries(result.photos))if(photos[i])Object.assign(photos[i],data)
   names=result.names;album=null;await refreshLibrary()
@@ -1999,7 +2094,7 @@ async function turnPhotos(changes){
  const top=grid.scrollTop
  try{
   el('status').textContent='Bilder drehen …'
-  const result=await api.rotate_photos(changes)
+  const result=await liveProgress('Bilder drehen',()=>api.rotate_photos(changes),false)
   if(result.error)return notice(result.error)
   const ids=Object.keys(result.changed)
   for(const id of ids){
@@ -2023,7 +2118,7 @@ async function checkOrientation(){
  busy=true
  try{
   const ids=photos.flatMap((p,i)=>isShown(i)&&!inOwn(i)&&!p.video&&p.h>p.w&&!p.orientationFixed?[i]:[])
-  const r=await api.rotate_photos(Object.fromEntries(ids.map(i=>[i,1])),true)
+  const r=await liveProgress('Ausrichtung prüfen',()=>api.rotate_photos(Object.fromEntries(ids.map(i=>[i,1])),true),false)
   if(r.error)return notice(r.error)
   dialog('Ausrichtung prüfen')
   make('p',panel,'Möglicher seitlicher Himmel. Die Vorschau zeigt die vorgeschlagene Drehung. Nur angehakte Bilder werden geändert. JPEG direkt in der Datei, andere Formate in FotoSort.')
@@ -2499,7 +2594,12 @@ function nasMode(){
 }
 async function restoreRows(){originals.clear();bytesCached=0;displayed=null;ignored=new Set();restoring=true;try{await api.restore_library()}finally{restoring=false}}
 let meterRun=0
-async function withProgress(title,work,delay=false){
+async function liveProgress(title,work,canStop=true){
+ let value
+ await withProgress(title,async()=>{value=await work()},false,true,canStop)
+ return value
+}
+async function withProgress(title,work,delay=false,temporary=false,canStop=true){
  const box=el('scanBox'),bar=el('scanBar'),stop=el('scanStop'),started=Date.now(),run=++meterRun
  let stopping=false,polling=false,latest=started,stamp=''
  const elapsed=()=>Math.floor((Date.now()-started)/1000)
@@ -2513,9 +2613,9 @@ async function withProgress(title,work,delay=false){
    bar.max=p.total;bar.value=p.done
    el('scanCount').textContent=p.done.toLocaleString('de-DE')+' von '+p.total.toLocaleString('de-DE')+' · '+Math.floor(100*p.done/p.total)+' %'
   }else{
-   bar.removeAttribute('value');el('scanCount').textContent=''
+   bar.removeAttribute('value');el('scanCount').textContent='In Arbeit …'
   }
-  stop.disabled=stopping||p.canStop===false
+  stop.disabled=stopping||!canStop||p.canStop===false
  }
  function clock(){
   const s=elapsed()
@@ -2526,7 +2626,7 @@ async function withProgress(title,work,delay=false){
  el('scanTitle').textContent=title
  stop.textContent='Stoppen';stop.disabled=false
  stop.onclick=()=>{stopping=true;stop.disabled=true;clock();control('stop')}
- paint({phase:'Verbindung prüfen …'});clock();let showTimer=delay?setTimeout(()=>box.showModal(),400):null;if(!delay)box.showModal()
+ paint({phase:temporary?'Vorbereitung …':'Verbindung prüfen …'});clock();let showTimer=delay?setTimeout(()=>box.showModal(),400):null;if(!delay)box.showModal()
  const tick=setInterval(async()=>{
   clock()
   if(polling)return
@@ -2541,7 +2641,7 @@ async function withProgress(title,work,delay=false){
  catch(e){result='Fehler · '+String(e);throw e}
  finally{
   clearTimeout(showTimer);clearInterval(tick);meterRun++;clock()
-  if(result){
+  if(result&&!temporary){
    if(!box.open)box.showModal()
    el('scanPhase').textContent='Ergebnis'
    bar.hidden=true;el('scanCount').textContent='';el('scanWait').textContent='';el('scanFile').textContent=''
@@ -2556,7 +2656,9 @@ async function runNas(auto){
  return result
 }
 async function nasWork(auto){
+ importedFrom=null
  const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3,el('recognize').checked,el('locations').checked,el('videos').checked,el('sortMode').selectedIndex===4)
+ importedFrom=r.addedFrom??null
  if(r.cancelled&&!auto)return
  if(r.idle)return false
  Object.assign(prefs,await api.init())
@@ -2625,6 +2727,7 @@ function openLibrary(){
  switchSection('Startseite')
 }
 async function beginScan(){
+ const first=photos.length;importedFrom=null
  folderInput();if(busy||!source)return
 
  busy=true;el('form').inert=true;el('launch').firstChild.textContent='Verbindung prüfen … ';el('launch').disabled=true;el('open').textContent='Stopp'
@@ -2644,7 +2747,7 @@ async function beginScan(){
  }finally{
   busy=false;loading=false;el("form").inert=false;openButton();updateFolders()
   await refreshLibrary()
-  if(!setup&&prefs.nasImport?.locations!==false)locatePlaces()
+  if(!setup&&prefs.nasImport?.locations!==false&&photos.length>(localOnly?first:importedFrom??Infinity))afterScan(localOnly?first:importedFrom)
   if(!setup){el('status').textContent=photos.length+' Fotos';if(gridDirty)renderGrid()}
  }
 }
@@ -2671,7 +2774,7 @@ async function start(){
  }
  document.body.dataset.ready='yes'
  if(api.update_ready)setInterval(checkRestart,1500)
- if(prefs.source&&prefs.nasImport?.locations!==false)locatePlaces()
+ if(prefs.source&&prefs.nasImport?.locations!==false&&photos.length>(importedFrom??Infinity))afterScan(importedFrom)
 }
 function groupsFor(p){
  if(section==='Monatsalben')return [[month(p),month(p)]]

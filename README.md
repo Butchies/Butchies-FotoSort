@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.16 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.17 · Zielversion 1.0.0
+
+## 0.13.17 · Fortschritt und fehlende Orte
+Fortschritt pro Arbeitsschritt mit Zähler, Prozent und Laufzeit. Bei unbekannter Gesamtzahl läuft der Balken ohne Prozent. Nach dem Scan neuer Medien mit fehlenden Orten lässt sich GPS einmalig über OpenStreetMap abgleichen. Unter Einstellungen → Orte ist die Prüfung auch später verfügbar. Ohne GPS nach Aufnahmetag und Ordner auswählen und einen Ort eingeben oder den Suchbegriff online prüfen. Ein eindeutiger Ort vom selben Tag ist nur ein Vorschlag. Fehlende Aufnahmedaten ergänzt FotoSort aus erkennbaren Kalenderdaten im Dateinamen oder im direkten Ordner. Der Dialog ändert nur den Katalog.
 
 ## 0.13.16 · Fotos dauerhaft drehen
 Rechtsklick auf ein Foto oder eine Auswahl → 90° nach rechts oder links drehen. Auch direkt auf dem Bild einer Erinnerung. Bei JPEG ändert FotoSort die EXIF-Ausrichtung in der Originaldatei ohne erneute Bildkompression. Für andere Bildformate wird die Drehung lokal im Katalog gespeichert. Gesichtsfelder und Vorschaubilder drehen mit. Einstellungen → Darstellung → Ausrichtung der Hochkantbilder prüfen zeigt mögliche Korrekturen bei seitlichem blauem Himmel. Nur angehakte Vorschläge werden übernommen.

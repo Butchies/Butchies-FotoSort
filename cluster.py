@@ -11,7 +11,7 @@ ATTACH = 0.42     # unscharfe/seitliche Gesichter nur bei deutlicher Ähnlichkei
 IGNORE = 0.45     # Ähnlichkeit zu "keine Person"
 
 
-def cluster(vectors, photos, labels):
+def cluster(vectors, photos, labels, progress=None):
     """Liste von Gruppen (je eine Liste von Positionen)."""
     members, owner, named, first = [], {}, {}, {}
     for i, label in enumerate(labels):
@@ -32,6 +32,7 @@ def cluster(vectors, photos, labels):
             named[k] = labels[group[0]]
         for photo in seen[k]:
             owner.setdefault(photo, set()).add(k)
+    if progress:progress(0,count)
     active = np.ones(count, bool)
     done, chain = [], []
     start = 0
@@ -72,6 +73,7 @@ def cluster(vectors, photos, labels):
             chain = [k for k in chain if k not in (a, b)]
         else:
             chain.append(b)
+        if progress:progress(count-int(active.sum()),count)
     return done
 
 
@@ -85,7 +87,7 @@ def ambiguous(scores):
     return second >= LINK and best - second < MARGIN
 
 
-def group_faces(faces, ignored=(), min_photos=4):
+def group_faces(faces, ignored=(), min_photos=4, progress=None):
     """Personen aus allen Gesichtern. faces: dict(photo, vector, good, usable, label).
 
     Nur klare Gesichter (good) bilden Personen, und nur wenn sie auf genug Fotos
@@ -108,7 +110,7 @@ def group_faces(faces, ignored=(), min_photos=4):
         seeds = [i for i in seeds if i not in uncertain]
     groups = [[seeds[i] for i in group] for group in cluster(
         [faces[i]['vector'] for i in seeds], [faces[i]['photo'] for i in seeds],
-        [faces[i]['label'] for i in seeds])]
+        [faces[i]['label'] for i in seeds],progress)]
     persons = [g for g in groups
                if any(faces[i]['label'] for i in g) or len({faces[i]['photo'] for i in g}) >= min_photos]
     if not persons:

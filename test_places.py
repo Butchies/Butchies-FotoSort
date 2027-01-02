@@ -16,7 +16,19 @@ class TestPlaces(unittest.TestCase):
         self.assertIsNone(places.coordinates(''))
         self.assertIsNone(places.coordinates('(0.0, 0.0, 0.0) N (0.0, 0.0, 0.0) E'))
 
+    def test_date_fallback(self):
+        self.assertEqual(desktop.media_day(Path('IMG_20260910_102030.jpg')), '10.09.2026')
+        self.assertEqual(desktop.media_day(Path('02.01.2026/a.jpg')), '02.01.2026')
+        self.assertEqual(desktop.media_day(Path('31.02.2026/a.jpg')), '')
+        self.assertEqual(desktop.media_day(Path('01.02.2026 - 03.02.2026/a.jpg')), '')
+
+    def test_once(self):
+        self.check_lookup(True)
+
     def test_photo_gets_city(self):
+        self.check_lookup(False)
+
+    def check_lookup(self,once):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d).resolve()
             (root/'F').mkdir()
@@ -30,8 +42,14 @@ class TestPlaces(unittest.TestCase):
                 app.scan(str(root/'F'), '', True, False)
                 self.assertEqual(app.locate(), '')
                 lookup.assert_not_called()
-                app.preferences(False,False,0,210,True,'contain',True)
-                self.assertEqual(app.locate(), '1 Orte aus GPS ergänzt')
+                if once:
+                    self.assertEqual(app.locate([]),'')
+                    lookup.assert_not_called()
+                    self.assertEqual(app.locate([0]), '1 Orte aus GPS ergänzt')
+                    self.assertFalse(app._prefs['online'])
+                else:
+                    app.preferences(False,False,0,210,True,'contain',True)
+                    self.assertEqual(app.locate(), '1 Orte aus GPS ergänzt')
                 self.assertEqual(app.locate(), '')
                 self.assertEqual(lookup.call_count, 1)
                 self.assertIn('setCity(0, "Jena")'.replace(', ', ','), [c.args[0] for c in desktop.window.evaluate_js.call_args_list])
