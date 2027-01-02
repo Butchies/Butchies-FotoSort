@@ -42,3 +42,5 @@ Alte Tabellen `face_refs` und `face_samples` werden nicht mehr benutzt.
 
 Ausgeblendete Personen: `stash.py` (Planung und Verschieben), `Studio.stash_info/choose_stash/stash_hidden` in desktop.py, `sortHidden`/`stashSettings` in studio.html, Test `test_stash.py`. Im Katalog bleiben die Fotos; `item['stash']` ist der alte Pfad, `item['stashFor']` die Namen. Noch nicht mit dem echten NAS getestet.
 Die Versionen 0.9.0 bis 0.13.18 stehen in der README und in der Git-Historie.
+
+Ortsordner: `stash.plan_places`, `Studio.unite_places`; `organize_nas` legt Fotos eines Ortes immer unter Ort/Datum ab (Wunsch des Nutzers).

@@ -1392,6 +1392,76 @@ class Studio:
             self._busy.release()
             self._locating.release()
 
+    def unite_places(self):
+        """Getrennte Ortsordner (auch mit Zeitraum) zu Ort/Datum vereinen."""
+        if not self._locating.acquire(False):
+            return dict(error='Bitte Ortsabgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            self._stop.clear()
+            with self._db() as db:
+                cfg=self._state(db,'nasImport',{}) or {}
+                root=Path(cfg['dest']) if cfg.get('dest') else self._root
+                if not root:
+                    return dict(error='Bitte zuerst den Fotoordner öffnen.')
+                excluded=[Path(x) for x in self._state(db,'excludedFolders',[])]
+                private=set(self._state(db,'muted',[])+self._hidden(db)['names']+self._state(db,'own',[]))
+                rows=[(i,Path(p),json.loads(raw)) for i,p,raw in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
+                todo=stash.plan_places(rows,self._state(db,'names',{}),private,root,excluded)
+            if not todo:
+                return dict(changed={},message='Die Ortsordner sind schon vereint.')
+            examples=list(dict.fromkeys(f'{a.parent.relative_to(root)} → {b.parent.relative_to(root)}' for _,a,b in todo))
+            if not window.create_confirmation_dialog(NAME,f'{len(todo)} Datei(en) in {root} nach Ort\\Datum verschieben?\n\n'
+                    +'\n'.join(examples[:8])+'\n\nNichts wird überschrieben. Nur leere Ordner werden entfernt.'):
+                return dict(changed={},cancelled=True,message='Nichts verschoben.')
+            items={i:item for i,_,item in rows}
+            changed,failed,parents={},[],set()
+            with self._db() as db:
+                tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                for number,(idx,source,dst) in enumerate(todo):
+                    if self._stop.is_set():
+                        break
+                    self._report('Ortsordner vereinen',number,len(todo),source.name)
+                    if idx>=len(self._files) or self._files[idx][0]!=source:
+                        failed.append(source.name+': Fotothek geändert')
+                        continue
+                    try:
+                        dst=stash.move(source,dst,self._stop)
+                    except (OSError,ValueError) as exc:
+                        failed.append(f'{source.name}: {exc}')
+                        continue
+                    item=items[idx]
+                    item.pop('mergedFolder',None)
+                    item.update(name=dst.name,folder=str(dst.parent.relative_to(root)))
+                    db.execute('UPDATE photos SET path=?,data=? WHERE id=?',(str(dst),json.dumps(item),idx))
+                    for table in {'hashes','intake'}&tables:
+                        db.execute(f'DELETE FROM {table} WHERE path=?',(str(dst),))
+                        db.execute(f'UPDATE {table} SET path=? WHERE path=?',(str(dst),str(source)))
+                    db.commit()
+                    self._files[idx]=(dst,self._files[idx][1])
+                    changed[idx]=dict(name=item['name'],folder=item['folder'])
+                    parents.add(source.parent)
+                # neue Importe ebenfalls nach Ort\Datum
+                if cfg.get('compact'):
+                    cfg['compact']=False
+                    self._set_state(db,'nasImport',cfg)
+            for parent in sorted(parents,key=lambda p:len(p.parts),reverse=True):
+                while parent!=root and parent.is_relative_to(root):
+                    try:
+                        parent.rmdir()          # scheitert, wenn noch etwas darin liegt
+                    except OSError:
+                        break
+                    parent=parent.parent
+            message=f'{len(changed)} Datei(en) verschoben.'
+            if failed:
+                message+=f' {len(failed)} nicht: '+failed[0]
+            return dict(changed=changed,message=message)
+        finally:
+            self._busy.release()
+            self._locating.release()
+
     def trash(self,indices):
         """Fotos auf dem NAS in den Papierkorb-Ordner neben dem Original verschieben."""
         if not self._busy.acquire(False):
@@ -2154,6 +2224,22 @@ class Studio:
                 plan=[]
                 reserved=set()
                 folders=set()
+                place=None
+                if merge:
+                    cities={}
+                    for (raw,) in db.execute('SELECT data FROM photos'):
+                        city=(json.loads(raw).get('city') or '').strip()
+                        if city:
+                            cities.setdefault(city.casefold(),city)
+                    if drop:
+                        parts=dropdir.relative_to(root).parts
+                        place=stash.place_of(parts[0],cities) if parts else None
+                    else:
+                        chosen={(json.loads(raw).get('city') or '').strip() for i,raw in db.execute('SELECT id,data FROM photos') if i in wanted}-{''}
+                        only=next(iter(chosen)) if len(chosen)==1 else None
+                        place=stash.place_of(label,cities) or (only if re.fullmatch(stash.SPAN,label) else None)
+                        if place and chosen-{place}:
+                            place=None
                 for i,path,raw in db.execute('SELECT id,path,data FROM photos'):
                     if merge and i not in wanted:
                         continue
@@ -2187,6 +2273,8 @@ class Studio:
                                 continue
                             base=root/'Ohne Ort'/day
                     dst=media_path(base,src)
+                    if merge and place and (not city or city.casefold()==place.casefold()):
+                        dst=stash.place_target(root,place,day,src)
                     if src==dst:
                         continue
                     if any(dst.is_relative_to(x) for x in excluded):

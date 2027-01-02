@@ -1027,7 +1027,7 @@ function mergeNas(anchor){
  for(const d of [from,to]){d.type='date';range.append(d.parentNode)}
  const preview=make('strong',panel);preview.style.cssText='display:block;overflow-wrap:anywhere'
  preview.setAttribute('aria-live','polite')
- make('p',panel,'Nur der Ordnername ändert sich durch die Datumsauswahl. RAW und Videos bleiben getrennt. Verschoben wird erst nach Bestätigung.')
+ make('p',panel,'Fotos eines Ortes bleiben im Ortsordner, darin nach Datum. RAW und Videos bleiben getrennt. Verschoben wird erst nach Bestätigung.')
  const choices=new Map()
  for(let i=0;i<photos.length;i++)if(isShown(i)&&!inOwn(i)){
   const key=photos[i].folder
@@ -1043,7 +1043,7 @@ function mergeNas(anchor){
   const span=[...new Set([from.value,to.value].filter(Boolean))].map(fmt).join(' bis ')||'Ohne Datum'
   const cities=summary.cities
   const area=cities.length>3||cities.join(' + ').length>100?cities.length+' Orte':cities.join(' + ')||'Ohne Ort'
-  const opts=new Map([['auto',area+' · '+span],['first',span+' · '+area]])
+  const opts=new Map([['auto',cities.length===1?area:area+' · '+span],['first',span+' · '+area]])
   if(cities.length>1)for(const city of cities)opts.set('city:'+city,city+' · '+span)
   opts.set('date',span)
   opts.set('custom','Eigener Name · '+span)
@@ -1083,6 +1083,8 @@ function targetSettings(){
  if(prefs.nasImport){
   make('b',panel,'NAS-Hauptordner')
   make('p',panel,prefs.nasImport.dest)
+  action('Ortsordner vereinen (Ort\\Datum) …',unitePlaces)
+  make('p',panel,'Holt „Ort · Zeitraum“-Ordner in den einen Ortsordner zurück, darin nach Datum.')
   action('NAS nach Ort ordnen …',()=>organizeNas())
   make('p',panel,'Bekannte Orte erhalten einen gemeinsamen Ordner. Ohne Ort wird nach Datum getrennt. Ereignisordner bleiben erhalten. Gilt nach Bestätigung auch für neue Importe.')
   action('NAS vollständig prüfen …',async()=>{
@@ -2428,6 +2430,17 @@ async function sortHidden(back=false){
   await refreshLibrary();notice(result.message)
  }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
 }
+async function unitePlaces(){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ el('modal').close();busy=true;el('open').textContent='Stopp'
+ try{
+  const result=await liveProgress('Ortsordner vereinen',()=>api.unite_places())
+  if(result.error)return notice(result.error)
+  for(const [i,data] of Object.entries(result.changed))Object.assign(photos[i],data)
+  if(Object.keys(result.changed).length){if(prefs.nasImport)prefs.nasImport.compact=false;selected.clear();album=null;gridDirty=true;await refreshLibrary()}
+  notice(result.message)
+ }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
+}
 async function stashSettings(){
  if(!api.stash_info)return
  const box=make('div',panel),info=await api.stash_info()
@@ -2907,6 +2920,7 @@ function renderGrid(){
     make('small',tools,'Ordner zum Verschieben auf einen anderen Ordner ziehen.')
     tools.oncontextmenu=e=>{e.preventDefault();e.stopPropagation()}
     make('button',tools,'Ordner zusammenführen …').onclick=()=>mergeNas(null)
+    make('button',tools,'Ortsordner vereinen …').onclick=unitePlaces
     make('button',tools,'NAS nach Ort ordnen …').onclick=()=>organizeNas()
     for(const b of tools.children)b.style.cssText='padding:9px 16px;border:1px solid #007b83;color:#00666d'
    }

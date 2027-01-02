@@ -2,6 +2,7 @@
 Windows-Entwicklungsversion 0.14.0 · Zielversion 1.0.0
 
 ## 0.14.0 · Ausgeblendete Personen in eigenen Ordner
+Außerdem: „Ortsordner vereinen“ holt „Ort · Zeitraum“-Ordner zurück nach Ort/Datum. Zusammengeführte Fotos eines Ortes bleiben im Ortsordner.
 Beim Ausblenden einer Person bietet FotoSort an, alle ihre Dateien (auch Gruppenbilder) zu verschieben: Grundordner/Name/bisherige Ordnerstruktur. Grundordner unter Einstellungen → Personen wählbar, Vorgabe Alte Erinnerungen/Ausgeblendet/Personen. Bereits ausgeblendete Personen werden beim Start angeboten. Nichts wird überschrieben; nach dem Wiedereinblenden lassen sich die Dateien zurücklegen. Das Passwort schützt die Dateien im Explorer nicht.
 
 ## 0.13.18 · FotoSort unterwegs 1.1

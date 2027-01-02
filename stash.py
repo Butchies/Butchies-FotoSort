@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 import nasimport
-from fotosort import TRASH
+from fotosort import TRASH, media_path
 
 
 def labels(names, item):
@@ -89,3 +89,53 @@ def move(source, target, stop):
     if source.exists():
         raise OSError('Original nicht entfernt, Kopie liegt in ' + str(copy))
     return copy
+
+
+SPAN = r'(?:\d{2}\.\d{2}\.\d{4}(?: bis \d{2}\.\d{2}\.\d{4})?|Ohne Datum)'
+
+
+def place_of(folder, cities):
+    """„Erfurt“, „Erfurt · 12.04.2024 bis 24.04.2024“ → Erfurt. cities: {klein: Name}."""
+    name = re.sub(rf'^{SPAN} · | · {SPAN}$', '', folder).strip()
+    return cities.get(name.casefold())
+
+
+def day_folder(day):
+    return day if re.fullmatch(r'\d{2}\.\d{2}\.\d{4}', day or '') else 'Ohne Datum'
+
+
+def place_target(root, place, day, source):
+    folder = root/folder_name(place)/day_folder(day)
+    if source.parent.name.casefold() in ('raw', 'videos'):
+        folder /= source.parent.name
+    return media_path(folder, source)
+
+
+def plan_places(rows, names, private, root, excluded=()):
+    """Alle Dateien eines Ortes nach Ort/Datum. [(id, Quelle, Ziel)]"""
+    cities = {}
+    for _, _, item in rows:
+        city = (item.get('city') or '').strip()
+        if city and city.casefold() not in ('ohne ort', 'unbekannt'):
+            cities.setdefault(city.casefold(), city)
+    result, taken = [], set()
+    for idx, path, item in rows:
+        if (item.get('deleted') or item.get('stash') or not path.is_relative_to(root) or nasimport.excluded(path)
+                or labels(names, item) & private or any(path.is_relative_to(x) for x in excluded)):
+            continue
+        parts = path.parent.relative_to(root).parts
+        if parts and parts[-1].casefold() in ('raw', 'videos'):
+            parts = parts[:-1]
+        # nur die eigenen Ortsordner anfassen, keine Ereignis- oder selbst benannten Ordner
+        if not 1 <= len(parts) <= 2 or any('hochzeit' in p.casefold() for p in parts):
+            continue
+        place = place_of(parts[0], cities)
+        if not place or len(parts) == 2 and not re.fullmatch(SPAN, parts[1]):
+            continue
+        target = place_target(root, place, item.get('day'), path)
+        if target == path:
+            continue
+        target = free(target, taken)
+        taken.add(target)
+        result.append((idx, path, target))
+    return result

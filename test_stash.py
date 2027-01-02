@@ -9,7 +9,7 @@ from PIL import Image
 import desktop
 
 
-class TestStash(unittest.TestCase):
+class Library(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -34,6 +34,7 @@ class TestStash(unittest.TestCase):
         self.app.manual_person(self.ids['c.jpg'], 'Ben', box)
         self.original = (self.source/'Urlaub'/'2020'/'a.jpg').read_bytes()
 
+class TestStash(Library):
     def test_move_and_back(self):
         target = self.source/'Alte Erinnerungen'
         self.assertEqual(target.name, 'Alte Erinnerungen')
@@ -82,6 +83,48 @@ class TestStash(unittest.TestCase):
         self.assertEqual(self.app.stash_info()['back'], 0)
         self.app.unhide_person('Anne')
         self.assertEqual(self.app.stash_info()['back'], 2)
+
+
+    def test_unite_places(self):
+        folders = {'a.jpg': ('Erfurt · 12.04.2024 bis 24.04.2024', '12.04.2024'), 'b.jpg': ('Erfurt', '13.05.2025'),
+                   'c.jpg': ('Mein Fest', '01.01.2020')}
+        with self.app._db() as db:
+            for name, (folder, day) in folders.items():
+                i = self.ids[name]
+                old = self.app._files[i][0]
+                new = self.source/folder/name
+                new.parent.mkdir(exist_ok=True)
+                old.rename(new)
+                item = json.loads(db.execute('SELECT data FROM photos WHERE id=?', (i,)).fetchone()[0])
+                item.update(city='Erfurt', day=day)
+                db.execute('UPDATE photos SET path=?,data=? WHERE id=?', (str(new), json.dumps(item), i))
+                self.app._files[i] = (new, self.app._files[i][1])
+        self.win.create_confirmation_dialog.return_value = True
+        result = self.app.unite_places()
+        self.assertEqual(len(result['changed']), 2, result)
+        self.assertEqual((self.source/'Erfurt'/'12.04.2024'/'a.jpg').read_bytes(), self.original)
+        self.assertTrue((self.source/'Erfurt'/'13.05.2025'/'b.jpg').is_file())
+        self.assertFalse((self.source/'Erfurt · 12.04.2024 bis 24.04.2024').exists())
+        self.assertTrue((self.source/'Mein Fest'/'c.jpg').is_file())
+        self.assertEqual(self.app.unite_places()['changed'], {})
+
+
+class TestMergeIntoPlace(Library):
+    def test_merge_stays_in_place_folder(self):
+        (self.source/'.butchies-fotosort-id').write_text('t')
+        with self.app._db() as db:
+            self.app._set_state(db, 'nasImport', dict(dest=str(self.source), token='t'))
+            for name, day in (('a.jpg', '12.04.2024'), ('b.jpg', '13.05.2025')):
+                i = self.ids[name]
+                item = json.loads(db.execute('SELECT data FROM photos WHERE id=?', (i,)).fetchone()[0])
+                item.update(city='Erfurt', day=day)
+                db.execute('UPDATE photos SET data=? WHERE id=?', (json.dumps(item), i))
+        self.win.create_confirmation_dialog.return_value = True
+        result = self.app.organize_nas([self.ids['a.jpg'], self.ids['b.jpg']], 'Erfurt · 12.04.2024 bis 13.05.2025')
+        self.assertIn('changed', result, result)
+        self.assertTrue((self.source/'Erfurt'/'12.04.2024'/'a.jpg').is_file())
+        self.assertTrue((self.source/'Erfurt'/'13.05.2025'/'b.jpg').is_file())
+
 
 
 if __name__ == '__main__':
