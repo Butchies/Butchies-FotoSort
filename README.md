@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.2 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.3 · Zielversion 1.0.0
+
+## 0.13.3 · Personenlisten
+Einstellungen → Personen zeigt ausgeblendete Profile mit Gesicht, Name, Bearbeiten und Wieder einblenden. Unter Namen bearbeiten kannst du alle zugänglichen Profile durchsuchen. Beim manuellen Markieren öffnet Namen ▾ die Liste verfügbarer Namen mit Vorschau.
 
 ## 0.13.2 · Galerieauswahl
 Ein Klick setzt den Rahmen. Häkchen und Auswahlzähler erscheinen bei ausdrücklicher Auswahl über die Kästchen, Strg, Umschalt oder Alle auswählen. Einzelbildaktionen bleiben verfügbar.

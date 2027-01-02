@@ -1295,6 +1295,41 @@ class Studio:
         self._dest=path
         return dict(path=str(path))
 
+    def rename_profile(self,gid,previous,value):
+        if not self._busy.acquire(False):
+            return dict(error='Bitte den Scan abwarten.')
+        try:
+            name=value.strip()
+            key=str(gid)
+            if not name or len(name)>100:
+                return dict(error='Bitte einen Namen mit höchstens 100 Zeichen eingeben.')
+            with self._db() as db:
+                names=self._state(db,'names',{})
+                if names.get(key,'')!=previous or (key not in names and not any(gid in groups for _,groups in self._files)):
+                    return dict(error='Personenliste wurde geändert. Bitte neu öffnen.')
+                old=previous.strip().lower()
+                new=name.lower()
+                hidden=self._hidden(db)
+                if old in hidden['names'] and not self._unlocked:
+                    return dict(error='Zuerst entsperren.')
+                if new!=old and (new in hidden['names'] or new in self._state(db,'muted',[]) or
+                        any(v.strip().lower()==new for v in names.values())):
+                    return dict(error='Name bereits vergeben. Bitte einen anderen Namen wählen.')
+                if old and old!=new:
+                    for field in ('muted','own'):
+                        labels=self._state(db,field,[])
+                        if old in labels:
+                            self._set_state(db,field,sorted((set(labels)-{old})|{new}))
+                    if old in hidden['names']:
+                        hidden['names']=sorted((set(hidden['names'])-{old})|{new})
+                        self._set_state(db,'hidden',hidden)
+                    db.execute('UPDATE muted_faces SET label=? WHERE label=?',(new,old))
+                names[key]=name
+                self._set_state(db,'names',names)
+                return dict(names=names)
+        finally:
+            self._busy.release()
+
     def mute_person(self,gid,enabled=True):
         if self._busy.locked():
             return dict(error='Bitte den Scan abwarten.')

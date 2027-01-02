@@ -7,6 +7,26 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_profile_name_keeps_recognition_and_privacy(self):
+        old=self.app.mute_person(0)['names']['0']
+        with self.app._db() as db:
+            db.execute('INSERT INTO muted_faces VALUES (?,?)',(old.lower(),b'example'))
+            self.app._set_state(db,'own',[old.lower()])
+        self.assertEqual(self.app.rename_profile(0,old,'Anna')['names']['0'],'Anna')
+        other=desktop.Studio()
+        self.assertEqual(other.hidden()['muted'],['anna'])
+        with other._db() as db:
+            self.assertEqual(db.execute('SELECT label,vector FROM muted_faces').fetchone(),('anna',b'example'))
+            self.assertEqual(other._state(db,'own',[]),['anna'])
+        self.assertIn('error',other.rename_profile(0,old,'Marie'))
+        self.assertIn('error',other.rename_profile(0,'Anna',' '))
+        other.hide_person('Anna','1234')
+        self.assertIn('error',other.rename_profile(0,'Anna','Marie'))
+        self.assertTrue(other.unlock('1234'))
+        self.assertEqual(other.rename_profile(0,'Anna','Marie')['names']['0'],'Marie')
+        self.assertEqual(other.hidden()['names'],['marie'])
+        self.assertEqual(other.hidden()['muted'],['marie'])
+
     def test_idle_uses_catalog_and_hash_is_durable(self):
         import hashlib
         p=self.photo(self.src/'a.jpg')
