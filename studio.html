@@ -193,6 +193,57 @@ article:has(.compare){max-height:76vh}article:has(.compare)>*{flex-shrink:0}
 .folderTargets input{width:160px}
 .folderTargets div{display:flex;gap:6px;overflow-x:auto;min-width:0}
 #grid .folderTargets button{flex:none;padding:9px 13px;border:1px dashed #008892;color:#00595f}
+#musicRoom{display:none}
+body.musicMode:not(.setup) #gallery{grid-row:2/5}
+body.musicMode :is(#gallery>.row,#grid,footer,#switch){display:none!important}
+body.musicMode #musicRoom{display:flex;flex-direction:column;grid-column:2;grid-row:1/3;min-width:0;min-height:0;padding:14px 18px;gap:12px}
+#musicRoom button{padding:9px 13px}
+#musicRoom button.active,.musicPreview button.chosen{color:#00656c;background:#ddf4f3;outline:2px solid #007b83}
+.musicLine,.versions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.musicLine h2{flex:1;margin:7px 0;overflow-wrap:anywhere}
+.musicLine select{max-width:210px}
+.songBody{overflow:auto;min-height:0;flex:1;padding:3px 9px 20px 2px}
+.songBody>input{width:min(440px,100%);margin:9px 0 18px}
+.songGrid,.musicPreview{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(285px,100%),1fr));gap:22px 14px}
+.songCard{min-width:0}
+#musicRoom .songArt{display:block;width:100%;aspect-ratio:16/9;position:relative;padding:0;overflow:hidden;background:linear-gradient(145deg,#244957,#10151f);border:0}
+.songArt img,.songArt video,.songArt .noArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.songArt video{object-fit:contain;background:#10151f}
+.noArt{display:grid;place-items:center;color:#92e3db;font-size:40px}
+.duration,.songPlay{position:absolute;z-index:1;right:9px;bottom:9px;border-radius:6px;padding:4px 7px;background:#000a;color:white}
+.songPlay{inset:50% auto auto 50%;transform:translate(-50%,-50%);border-radius:50%;font-size:20px;padding:11px 13px;opacity:0}
+.songArt:hover .songPlay{opacity:1}
+#musicRoom .trackTitle{font-size:1.16em;font-weight:650;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;text-align:left;border:0;padding:9px 0}
+.songCard p{color:#007078;font-size:.85em;margin:5px 0}
+.songCard small{color:#526372}.songCard .duration{color:white}
+.songSplit{display:grid;grid-template-columns:minmax(0,2fr) minmax(212px,1fr);gap:18px;margin-top:12px}
+.songPlayer video{width:100%;aspect-ratio:16/9;background:#101518;border-radius:14px;max-height:47vh;object-fit:contain}
+.songPlayer .musicLine{margin:9px 0}
+.songMini .songPlayer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.songMini video{height:62px;width:38%;min-width:260px}.songMini #songLabel{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#songLabel{overflow-wrap:anywhere;margin-top:5px}
+.songSide{padding:0 12px 12px;border:1px solid #dce5e9;border-radius:16px;align-self:start;min-width:0}
+.songSide details{padding:10px 0;border-top:1px solid #dce5e9}
+.songSide summary{cursor:pointer;font-weight:600}
+.songSide button{max-width:100%;white-space:normal;overflow-wrap:anywhere;display:block;text-align:left;margin-top:5px}
+.versions{flex-wrap:nowrap;overflow-x:auto;align-items:stretch}
+.versions button{flex-direction:column;flex:none;gap:5px;max-width:178px;white-space:normal}
+.versions img,.versions .noArt{width:140px;height:80px;object-fit:cover;border-radius:7px;background:#10313e}
+.release video{aspect-ratio:9/16}
+.releaseRow{display:grid;grid-template-columns:74px 1fr auto;align-items:center;gap:9px;padding:12px 0;border-bottom:1px solid #e4e9ec}
+.releaseRow small{display:block;margin-top:4px}
+.releaseRow .pending small{color:#935100}.releaseRow .complete small{color:#007558}
+.releaseRow img{width:54px;height:44px;object-fit:cover}
+.musicPreview{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:5px}
+.musicPreview button{flex-direction:column;gap:8px;white-space:normal;font-size:.88em;padding:7px}
+.mini{width:100%;aspect-ratio:1.6;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:white;padding:9% 4% 5% 16%;border-radius:6px;border:1px solid #d4dfdf;box-shadow:inset 14px 0 #edf4f5}
+.mini span{background:linear-gradient(130deg,#a7d6d3,#19506a);background-size:cover;background-position:center;border-radius:3px}
+.mini span:nth-child(even){background-color:#ae785a;filter:saturate(.65)}
+.mini.v1 span:first-child{grid-column:1/3;grid-row:1/4;display:grid;place-items:center;color:white}
+.mini.v1 span:first-child:after{content:'▶'}
+.mini.v2{grid-template-columns:1fr 2fr 1fr}
+.mini.v2 span:first-child{grid-column:3;grid-row:1/4}
+.mini.v2 span:nth-child(odd):not(:first-child){background:#dce7eb}
+@media(max-width:1060px){.songGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.songSplit{gap:9px}.musicLine{gap:5px}#musicRoom button{padding:7px}}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -214,7 +265,7 @@ article:has(.compare){max-height:76vh}article:has(.compare)>*{flex-shrink:0}
 </div></div></section>
 <main ondblclick="el('tools').hidden=false"><div id="viewer"><img id="photo" draggable="false"><div id="marks"></div></div><div id="viewerBar"><div id="zoomButtons"><button onclick="toggleGallery(true)">‹ Zurück</button><button id="optimize" onclick="photoEditor(current)">Foto bearbeiten</button><button id="playClip" hidden onclick="playClip(current)">▶ Abspielen</button><button title="Verkleinern" onclick="zoomAt(.8)">−</button><span id="zoomText">1,00×</span><button title="Vergrößern" onclick="zoomAt(1.25)">+</button><button onclick="fitWindow()">Einpassen</button></div><div id="tools"><span class="amber row" data-i="ok"></span><b id="question">Erkannte Personen bestätigen?</b><i class="divider"></i><button class="flat" data-i="pen" onclick="edit()">Namen bearbeiten</button><button class="flat" data-i="refresh" onclick="scan(true)">Einrichtung</button><button class="outline" style="color:white" onclick="el('tools').hidden=true">Abbrechen</button><button class="gold" data-i="tick" onclick="accept()">Bestätigen</button></div></div></main>
 <div id="film"><button data-i="left" onclick="step(-1)"></button><div id="strip"></div><button data-i="right" onclick="step(1)"></button></div>
-<section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="queueSearch()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
+<section id="gallery" hidden><aside id="rail"><small>FOTOTHEK</small></aside><div class="row"><input id="find" type="search" placeholder="Person, Ort, Datum kombinieren" oninput="queueSearch()"><b id="total" class="flex"></b><select id="viewStyle" aria-label="Ansicht" onchange="prefs.gridStyle=this.value;grid.className=this.value;savePrefs()"><option value="">Raster</option><option value="square">Quadrate</option><option value="list">Liste</option></select><select id="sort"  onchange="renderGrid()"><option value="original">Scanreihenfolge</option><option value="name">Name A–Z</option><option value="date" selected>Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="desc">Name Z–A</option><option value="city">Ort A–Z</option><option value="folder">Ordner A–Z</option><option value="count">Meiste Fotos je Gruppe</option><option value="gps">Ohne GPS zuerst</option><option value="type">Dateiformat</option></select><input id="scale" type="range" min="100" max="360" step="10" oninput="changeSize(+this.value,false)" onchange="savePrefs()"><span id="pixels"></span><label id="adaptLabel"><input id="adapt" type="checkbox" onchange="prefs.adaptive=this.checked;layoutPhotos();savePrefs()"> Automatisch</label></div><div id="grid"></div><div id="musicRoom"></div></section><div id="menu" hidden></div><footer><b>Zielordner wählen:</b><label><span data-i="folder"></span><input id="path" type="text" spellcheck="false" placeholder="Zielordner oder \\NAS\Fotos" onkeydown="if(event.key==='Enter')setTarget(this.value,notice).then(ok=>{if(ok)notice('Zielordner gespeichert')})"></label><button data-i="folder" class="outline" onclick="destination()">Zielordner wählen …</button><i class="divider"></i><button data-i="copy" class="gold" onclick="copyFiles()">Kopieren</button><i class="divider"></i><select id="mode" onchange="savePrefs()"><option>Sortiermodus: Ort / Datum</option><option>Sortiermodus: Person / Ort / Datum</option><option>Sortiermodus: Nach Person</option><option>Sortiermodus: Ort → Ordner</option></select></footer>
 <dialog id="scanBox" aria-labelledby="scanTitle" onclose="el('scanBar').hidden=false">
 <div class="row"><small id="scanTitle"></small><small id="scanTime"></small></div>
 <strong id="scanPhase" role="status"></strong>
@@ -697,6 +748,7 @@ function draw(){
  viewer.style.cursor=zoom>1?'grab':'default'
  el('zoomText').textContent=zoom.toFixed(2).replace('.',',')+'×'
  for(const [g,x,y,a,b,q,manual] of item.faces){
+  if(!a||!b)continue
   if(!manual&&!prefs.small&&item.faces.length>1&&Math.min(a,b)<36)continue
   const left=r.left+x*r.width/item.w,top=r.top+y*r.height/item.h
   const width=a*r.width/item.w,height=b*r.height/item.h
@@ -818,7 +870,7 @@ async function checkRestart(){
  if(updateTick||restarting||!api?.update_ready)return
  updateTick=true
  try{
-  const blocked=()=>busy||loading||dragMedia||el('scanBox').open||(el('modal').open&&!el('updateState'))||document.activeElement?.matches('input,textarea,select')
+  const blocked=()=>musicBusy||busy||loading||dragMedia||el('scanBox').open||(el('modal').open&&!el('updateState'))||document.activeElement?.matches('input,textarea,select')
   if(blocked()||!await api.update_ready()){updateTime=0;return}
   if(!updateTime){updateTime=Date.now();notice('Update bereit · FotoSort startet in 5 Sekunden neu.');return}
   if(Date.now()-updateTime<5000)return
@@ -944,11 +996,296 @@ function savePrefs(){prefs.mode=el('mode').selectedIndex;el('section').innerHTML
  const args=[prefs.auto,prefs.small,prefs.mode,prefs.size,prefs.adaptive,prefs.fit,!!prefs.online,prefs.startPage,[...prefs.blocks],[...prefs.off],prefs.gridStyle]
  prefQueue=prefQueue.then(()=>api.preferences(...args)).catch(()=>notice('Einstellungen konnten nicht gespeichert werden.'))
 }}
+const musicViews=['Musikgalerie','Songstudio','Plattformen']
+let musicData,mBase,mChannels,mView=0,mId='',mPlaying='',mFilter='',musicBusy=false
+const musicRoot=el('musicRoom')
+function mb(parent,title,fn){const b=make('button',parent,title);b.onclick=fn;return b}
+const projectFiles=new Map()
+function musicFiles(id=mId){return projectFiles.get(id)||[]}
+function musicPrimary(id,cover=false){
+ const project=musicData.projects[id]
+ return project[cover?'cover':'main']||musicFiles(id).find(([,a])=>a.kind===(cover?'Cover':'Videos'))?.[0]||(!cover&&musicFiles(id).find(([,a])=>a.kind==='Audio')?.[0])||''
+}
+function trackImage(box,id,asset=''){
+ const key=asset||musicPrimary(id,true)
+ if(key){const img=make('img',box);img.loading='lazy';img.src=mBase+key;img.alt=musicData.projects[id].title}
+ else make('span',box,'♫').className='noArt'
+}
+async function musicCall(action,args={},redraw=true){
+ if(musicBusy||busy){notice('Bitte laufenden Vorgang abwarten.');return}
+ musicBusy=true
+ const info=el('status')
+ try{
+  info.textContent='Musik · Bitte warten …'
+  const r=await api.music(action,args)
+  if(r.error){if(el('modal').open)make('p',panel,r.error);else notice(r.error);return}
+  if(!r.data)return r
+  musicData=r.data;mBase=r.base;mChannels=r.channels
+  projectFiles.clear()
+  for(const entry of Object.entries(musicData.assets)){
+   const id=entry[1].project
+   if(!projectFiles.has(id))projectFiles.set(id,[])
+   projectFiles.get(id).push(entry)
+  }
+  if(r.id)mId=r.id
+  if(!musicData.projects[mId])mId=Object.keys(musicData.projects)[0]||''
+  if(redraw&&section==='Musik')musicRender()
+  if(r.message)notice(r.message)
+  return r
+ }finally{musicBusy=false;info.textContent=section==='Musik'?(Object.keys(musicData?.projects||{}).length+' Projekte'):photos.length+' Fotos'}
+}
+function musicSettings(){
+ const container=make('div',panel);container.className='musicPreview'
+ musicCall('list',{},false).then(r=>{
+  if(!r||!container.isConnected)return
+  let choice=musicData.view
+  const artwork=Object.keys(musicData.projects).map(id=>musicPrimary(id,true)).filter(Boolean)
+  musicViews.forEach((name,n)=>{
+   const b=mb(container,'',()=>{choice=n;Array.from(container.children).forEach((el,i)=>el.classList.toggle('chosen',i===n))})
+   b.classList.toggle('chosen',n===choice)
+   const screen=make('div',b);screen.className='mini v'+n
+   for(let j=0;j<6;j++){
+    const art=make('span',screen)
+    if(artwork.length)art.style.backgroundImage='url('+mBase+artwork[j%artwork.length]+')'
+   }
+   make('strong',b,name)
+  })
+  make('p',panel,'Vorschau anklicken, um die Startansicht für Musik auszuwählen.')
+  const artist=field('Künstler',musicData.artist)
+  const hover=make('input',make('label',panel,'Stumme Videovorschau beim Darüberfahren'));hover.type='checkbox';hover.checked=musicData.hover
+  action('Speichern',async()=>{if(await musicCall('settings',{artist:artist.value,view:choice,hover:hover.checked},false)){el('modal').close();if(section==='Musik'){mView=choice;musicRender()}}})
+  action('Musik öffnen',()=>{el('modal').close();if(setup)home(false);switchSection('Musik')})
+  make('b',panel,'Musikordner')
+  for(const path of musicData.roots)make('p',panel,path)
+  action('Musikordner hinzufügen …',async()=>{el('modal').close();await musicCall('import');settings(7)})
+ })
+}
+function musicPick(label,options,value){
+ const row=make('label',panel,label),s=make('select',row)
+ s.style.cssText='flex:1;min-width:0'
+ for(const [k,v] of options)make('option',s,v).value=k
+ s.value=value
+ return s
+}
+function musicText(label,value){
+ const t=make('textarea',make('label',panel,label));t.value=value||'';t.rows=3;t.style.cssText='flex:1;border:1px solid #ccd8dc;border-radius:10px;padding:8px'
+ return t
+}
+function musicSave(actionName,read){
+ action('Speichern',async()=>{if(await musicCall(actionName,read()))el('modal').close()})
+}
+function musicEdit(id){
+ if(!id){
+  dialog('Neues Musikprojekt')
+  const title=field('Songtitel','')
+  musicSave('create',()=>({title:title.value}));return
+ }
+ const p=musicData.projects[id]
+ dialog('Projekt bearbeiten')
+ const fields={}
+ for(const [k,n] of Object.entries({title:'Titel',artist:'Künstler',date:'Veröffentlichung',link:'Suno-Link'}))fields[k]=field(n,p[k])
+ fields.date.type='date'
+ for(const [k,n] of Object.entries({lyrics:'Songtext',prompt:'Suno-Prompt',notes:'Notizen'}))fields[k]=musicText(n,p[k])
+ const options=k=>[['','Automatisch'],...musicFiles(id).filter(([,a])=>k.includes(a.kind)).map(([key,a])=>[key,a.name])]
+ fields.cover=musicPick('Titelbild',options(['Cover']),p.cover)
+ fields.main=musicPick('Hauptversion',options(['Videos','Audio']),p.main)
+ musicSave('project',()=>({id,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))}))
+}
+function trackEdit(key){
+ const a=musicData.assets[key]
+ dialog('Datei zuordnen');make('p',panel,a.name)
+ if(musicData.projects[a.hint])make('p',panel,'Ähnlicher Audioanfang · '+musicData.projects[a.hint].title)
+ const target=musicPick('Projekt',Object.entries(musicData.projects).map(([id,p])=>[id,p.title]),a.project)
+ const version=field('Version',a.version)
+ const platform=musicPick('Plattform',[['','Original'],...mChannels.map(n=>[n,n])],a.platform)
+ musicSave('asset',()=>({id:target.value,key,version:version.value,platform:platform.value}))
+ action('Im Explorer zeigen',()=>musicCall('show',{key}))
+}
+function releaseEdit(platform){
+ const values=musicData.projects[mId].channels[platform]||{}
+ dialog(platform)
+ const text=musicText('Beschreibung & Tags',values.text)
+ const link=field('Link',values.link),date=field('Datum',values.date);date.type='date'
+ const state=musicPick('Status',['Automatisch','In Arbeit','Veröffentlicht'].map(s=>[s,s]),values.state||'Automatisch')
+ musicSave('channel',()=>({id:mId,platform,text:text.value,link:link.value,state:state.value,date:date.value}))
+}
+function trackMenu(e,id,key){
+ e.preventDefault();e.stopPropagation();menu.replaceChildren()
+ const add=(name,fn)=>mb(menu,name,()=>{menu.hidden=true;mId=id;fn()})
+ if(key){
+  const a=musicData.assets[key]
+  add('Datei zuordnen …',()=>trackEdit(key))
+  if(a.kind==='Cover')add('Als Titelbild',()=>musicCall('cover',{id,key}))
+  if(['Audio','Videos'].includes(a.kind))add('Als Hauptversion',()=>musicCall('main',{id,key}))
+  add('Im Explorer zeigen',()=>musicCall('show',{key}))
+ }
+ add('Projekt abspielen',()=>{mView=1;musicRender();playSong(musicPrimary(id))})
+ add('Projekt und Titelbild bearbeiten …',()=>musicEdit(id))
+ add('Dateien hinzufügen …',()=>musicCall('files',{id}))
+ add('Versionen und Zuordnung',()=>{mView=1;musicRender()})
+ add('Plattformen',()=>{mView=2;musicRender()})
+ add('Projekt zusammenführen …',()=>{
+  dialog('Projekte zusammenführen')
+  make('p',panel,'Dateien von „'+musicData.projects[id].title+'“ zuordnen. Originale bleiben unverändert. Die Zielangaben bleiben aktiv.')
+  const target=musicPick('Ziel',Object.entries(musicData.projects).filter(([k])=>k!==id).map(([k,p])=>[k,p.title]),'')
+  action('Zusammenführen',async()=>{if(await musicCall('merge',{id:target.value,from:id}))el('modal').close()})
+ })
+ add('Als ZIP exportieren …',()=>musicCall('zip',{id}))
+ add('Sortiert auf NAS kopieren …',()=>musicCall('export',{id}))
+ menu.hidden=false;menu.style.left=Math.max(2,Math.min(e.clientX,innerWidth-menu.offsetWidth-5))+'px';menu.style.top=Math.max(2,Math.min(e.clientY,innerHeight-menu.offsetHeight-5))+'px'
+}
+function playerBox(host){
+ const box=make('div',host);box.className='songPlayer'
+ const player=make('video',box);player.controls=true;player.preload='metadata';player.id='songPlayer'
+ const label=make('div',box);label.id='songLabel'
+ const controls=make('div',box);controls.className='musicLine'
+ const playlist=musicFiles().filter(([,a])=>['Videos','Audio'].includes(a.kind)).map(([k])=>k)
+ const next=step=>{if(playlist.length)playSong(playlist[(playlist.indexOf(mPlaying)+step+playlist.length)%playlist.length])}
+ mb(controls,'⏮',()=>next(-1));mb(controls,'⏭',()=>next(1))
+ const shuffle=mb(controls,'Zufall',()=>shuffle.classList.toggle('active'))
+ const loop=mb(controls,'Wiederholen',()=>{player.loop=!player.loop;loop.classList.toggle('active',player.loop)})
+ player.onended=()=>{if(shuffle.classList.contains('active'))next(1+Math.floor(Math.random()*playlist.length));else if(playlist.indexOf(mPlaying)<playlist.length-1)next(1)}
+ player.onerror=()=>label.textContent='Wiedergabe nicht möglich · Dateiformat oder NAS prüfen'
+ return player
+}
+function playSong(key,start=true){
+ const a=musicData.assets[key],player=el('songPlayer')
+ if(!a||!player)return
+ mPlaying=key
+ const art=musicPrimary(a.project,true)
+ player.poster=art?mBase+art:''
+ player.replaceChildren();player.src=mBase+key
+ const sub=musicFiles(a.project).find(([,s])=>s.version===a.version&&s.name.toLowerCase().endsWith('.vtt'))
+ if(sub){player.crossOrigin='anonymous';const track=make('track',player);track.kind='subtitles';track.label='Untertitel';track.src=mBase+sub[0]}
+ el('songLabel').textContent=a.name
+ if(start)player.play().catch(()=>notice('Bitte Wiedergabe im Player starten.'))
+}
+function songGallery(content){
+ const mini=make("div",musicRoot);mini.className="songMini"
+ function listen(id,key){mId=id;mini.replaceChildren();playerBox(mini);playSong(key)}
+ const search=make('input',content);search.placeholder='Titel, Künstler oder Datei suchen';search.value=mFilter
+ const cards=make('div',content);cards.className='songGrid'
+ const draw=()=>{
+  cards.replaceChildren();mFilter=search.value
+  for(const [id,p] of Object.entries(musicData.projects)){
+   const files=musicFiles(id)
+   if(!searchText([p.title,p.artist,...files.map(([,a])=>a.name)].join(' ')).includes(searchText(mFilter)))continue
+   const card=make('div',cards);card.className='songCard'
+   const art=mb(card,'',()=>{mId=id;mView=1;musicRender();playSong(musicPrimary(id))});art.className='songArt'
+   trackImage(art,id)
+   const main=musicPrimary(id),v=musicData.assets[main]
+   make('span',art,'▶').className='songPlay'
+   if(v?.seconds)make('small',art,Math.floor(v.seconds/60)+':'+String(Math.floor(v.seconds%60)).padStart(2,'0')).className='duration'
+   const clip=v?.kind==='Videos'?main:files.find(([,a])=>a.kind==='Videos')?.[0]
+   if(clip&&musicData.hover){
+    let timer
+    art.onmouseenter=()=>{timer=setTimeout(()=>{if(!art.isConnected)return;const video=make('video',art);video.muted=true;video.loop=true;video.src=mBase+clip;video.play().catch(()=>video.remove())},400)}
+    art.onmouseleave=()=>{clearTimeout(timer);art.querySelector('video')?.remove()}
+   }
+   const line=make('div',card);line.className='musicLine'
+   mb(line,p.title,()=>{mId=id;mView=1;musicRender()}).className='trackTitle'
+   const audio=files.find(([,a])=>a.kind==='Audio')?.[0]||main
+   if(audio)mb(line,'♫',()=>listen(id,audio)).title='Im Miniplayer abspielen'
+   mb(line,'•••',e=>trackMenu(e,id))
+   make('small',card,p.artist+' · '+files.length+' Dateien')
+   make('p',card,[...new Set(files.map(([,a])=>a.platform).filter(Boolean))].join(' · ')||'Noch keine Plattform')
+   card.oncontextmenu=e=>trackMenu(e,id)
+  }
+ }
+ search.oninput=draw;draw()
+}
+async function openTrack(key){
+ const a=musicData.assets[key]
+ if(['Videos','Audio'].includes(a.kind))return playSong(key)
+ if(a.kind==='Cover'){dialog(a.name);const img=make('img',panel);img.style.cssText='max-width:100%;object-fit:contain;max-height:46vh';img.src=mBase+key;action('Als Titelbild',async()=>{await musicCall('cover',{id:mId,key});el('modal').close()});return}
+ if(/\.(txt|md|srt|vtt|lrc|json)$/i.test(a.name)){const r=await musicCall('text',{key});if(r){dialog(a.name);musicText('Inhalt',r.text)}return}
+ trackEdit(key)
+}
+function songStudio(content){
+ const split=make('div',content);split.className='songSplit'
+ const left=make('div',split);playerBox(left)
+ const side=make('div',split);side.className='songSide'
+ make('h3',side,'Projektdateien')
+ const files=musicFiles()
+ for(const kind of ['Audio','Videos','Cover','Untertitel','Texte','Produktion','Archiv']){
+  const rows=files.filter(([,a])=>a.kind===kind)
+  const d=make('details',side);make('summary',d,kind+' · '+rows.length)
+  for(const [k,a] of rows){
+   const b=mb(d,(a.check||a.hint?'⚠ ':'')+a.name,()=>openTrack(k))
+   b.title=a.path;b.oncontextmenu=e=>trackMenu(e,mId,k)
+   mb(d,'Zuordnen …',()=>trackEdit(k))
+  }
+ }
+ mb(side,'+ Dateien hinzufügen',()=>musicCall('files',{id:mId}))
+ make('h3',left,'Versionen')
+ const versions=make('div',left);versions.className='versions'
+ for(const [k,a] of files.filter(([,a])=>['Audio','Videos'].includes(a.kind))){
+  const b=mb(versions,'',()=>playSong(k));b.title=a.name;b.oncontextmenu=e=>trackMenu(e,mId,k)
+  const cover=files.find(([,x])=>x.kind==='Cover'&&x.version===a.version&&x.platform===a.platform)
+  trackImage(b,mId,cover?.[0]);make('small',b,a.version+' · '+(a.platform||a.kind))
+ }
+ playSong(musicPrimary(mId),false)
+}
+function songPlatforms(content){
+ const split=make('div',content);split.className='songSplit release'
+ const table=make('div',split)
+ const aside=make('div',split)
+ playerBox(aside)
+ let selectedPlatform=''
+ const files=musicFiles()
+ for(const name of mChannels){
+  const data=musicData.projects[mId].channels[name]||{}
+  const rows=files.filter(([,a])=>a.platform===name)
+  const find=k=>rows.find(([,a])=>a.kind===k)
+  const video=find('Videos'),cover=find('Cover'),text=find('Texte')||data.text
+  const missing=[!video&&'Video',!cover&&'Cover',!text&&'Text'].filter(Boolean)
+  const status=data.state&&data.state!=='Automatisch'?data.state:missing.length?missing.join(', ')+' fehlt':'Bereit'
+  const row=make('div',table);row.className='releaseRow'
+  const preview=mb(row,'',()=>{selectedPlatform=name;if(video)playSong(video[0]);else releaseEdit(name)})
+  if(cover)trackImage(preview,mId,cover[0]);else preview.textContent='▶'
+  const info=make('div',row);make('b',info,name)
+  make('small',info,(video?.[1].size?.join(' × ')||'–')+' · '+status)
+  info.className=missing.length?'pending':'complete'
+  mb(row,'Bearbeiten',()=>releaseEdit(name))
+  row.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();releaseEdit(name)}
+  if(!selectedPlatform&&video){selectedPlatform=name;playSong(video[0],false)}
+ }
+ mb(aside,'Paket exportieren …',()=>musicCall('zip',{id:mId})).className='gold'
+ mb(aside,'Auf NAS kopieren …',()=>musicCall('export',{id:mId}))
+}
+function musicRender(){
+ if(section!=='Musik'||!musicData)return
+ musicRoot.querySelectorAll('video').forEach(v=>v.pause())
+ musicRoot.replaceChildren()
+ const tabs=make('div',musicRoot);tabs.className='musicLine'
+ musicViews.forEach((name,n)=>mb(tabs,name,()=>{mView=n;musicRender()}).classList.toggle('active',mView===n))
+ mb(tabs,'⚙',()=>settings(7))
+ mb(tabs,'Abgleichen',()=>musicCall('rescan'))
+ mb(tabs,'+ Import',()=>musicCall('import')).className='gold'
+ const body=make('div',musicRoot);body.className='songBody'
+ const head=make('div',body);head.className='musicLine'
+ const p=musicData.projects[mId]
+ make('h2',head,mView&&p?p.title:'Musikprojekte')
+ if(p&&mView){
+  const select=make('select',head)
+  for(const [k,v] of Object.entries(musicData.projects))make('option',select,v.title).value=k
+  select.value=mId;select.onchange=()=>{mId=select.value;musicRender()}
+  mb(head,'Bearbeiten',()=>musicEdit(mId));mb(head,'•••',e=>trackMenu(e,mId))
+ }
+ mb(head,'+ Projekt',()=>musicEdit(''))
+ if(!p){make('p',body,'Musikordner importieren oder mit einem neuen Song starten. Deine Originale bleiben erhalten.');return}
+ if(!mView)songGallery(body);else if(mView===1)songStudio(body);else songPlatforms(body)
+}
+async function musicOpen(){
+ musicRoot.replaceChildren()
+ const r=await musicCall('list',{},false)
+ if(r){mView=musicData.view;musicRender()}
+}
 function settings(tab=2){
  dialog('Einstellungen',true)
  function toggle(label,key){let row=make('label',panel),cb=make('input',row);cb.type='checkbox';cb.checked=prefs[key];row.append(label);cb.onchange=()=>{prefs[key]=cb.checked;savePrefs();draw()}}
- ;['Personen','Orte','Ordner und Formate','Speichern','Updates','Darstellung','Verbindungen'].forEach((label,i)=>{
- let b=make('button',nav,label);b.insertAdjacentHTML('afterbegin',icon(['photo','pen','folder','copy','refresh','photo','folder'][i]))
+ ;['Personen','Orte','Ordner und Formate','Speichern','Updates','Darstellung','Verbindungen','Musik'].forEach((label,i)=>{
+ let b=make('button',nav,label);b.insertAdjacentHTML('afterbegin',icon(['photo','pen','folder','copy','refresh','photo','folder','folder'][i]))
  b.onclick=()=>{panel.replaceChildren();for(let x of nav.children)x.classList.toggle('active',x===b)
  if(i===0){toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',profileDirectory);action('Alles neu einscannen',()=>{el('modal').close();rescanAll()});action('Nur Personen neu scannen',()=>{el('modal').close();rebuildPeople()});peopleSettings()}
  if(i===1){toggle('Online-Ortssuche über OpenStreetMap (sendet GPS-Koordinaten oder Ortsnamen an Nominatim)','online');action('Orte aus GPS ergänzen',locatePlaces);make('p',panel,'GPS: '+(photos[current]?.gps||'–'));action('Ort und Datum bearbeiten',()=>{el('modal').close();edit()});aiSettings()}
@@ -956,13 +1293,14 @@ function settings(tab=2){
  if(i===3)targetSettings()
  if(i===5)appearance()
  if(i===6)connectionsPanel()
+ if(i===7)musicSettings()
  if(i===4){make('b',panel,'Butchies FotoSort '+prefs.version);toggle('Automatisch aktualisieren','auto');make('p',panel,'Beim Start prüfen, nach laufenden Arbeiten automatisch schließen, aktualisieren und neu starten.');let msg=make('p',panel);msg.id='updateState';api.status().then(t=>msg.textContent=t);action('Jetzt prüfen',async()=>{msg.textContent='Prüfung läuft …';await api.check(true);msg.textContent=await api.status()})}
  }})
  nav.children[tab].click()
 }
 window.addEventListener('pywebviewready',start,{once:true});window.onresize=()=>{if(!galleryOn){paintView();centerFilm()}}
 strip.onwheel=e=>{if(!e.ctrlKey)strip.scrollLeft+=e.deltaY}
-document.onkeydown=e=>{if(e.key==='F11'){e.preventDefault();control('full');return}if(setup||el('modal').open||e.target.matches('input,select'))return;if(e.key==='Escape'&&!galleryOn)toggleGallery(true);if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.ctrlKey&&e.key==='o'){e.preventDefault();scan(false)}if(e.ctrlKey&&e.key==='e'){e.preventDefault();edit()}}
+document.onkeydown=e=>{if(e.key==='F11'){e.preventDefault();control('full');return}if(setup||section==='Musik'||el('modal').open||e.target.matches('input,select'))return;if(e.key==='Escape'&&!galleryOn)toggleGallery(true);if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.ctrlKey&&e.key==='o'){e.preventDefault();scan(false)}if(e.ctrlKey&&e.key==='e'){e.preventDefault();edit()}}
 const grid=el('grid'),gallery=el('gallery'),menu=el('menu')
 let galleryOn=false,order=[],gridDirty=true
 let layoutKey=''
@@ -1155,6 +1493,7 @@ function tile(i){
  b.ondblclick=()=>photos[i].video?playClip(i):toggleGallery(false)
 }
 function toggleGallery(value=!galleryOn){
+ if(section==='Musik'&&!value)return
  if(setup)return
  if(!value&&current<0){if(!order.length)return notice('Öffne zuerst eine Gruppe.');current=order[0]}
  galleryOn=value
@@ -1256,8 +1595,8 @@ async function markPerson(index){
    const locked=hidden.names.includes(entry.name.toLowerCase())
    if(entry.muted)b.querySelector('.profilePic').style.filter='grayscale(1)'
    if(entry.muted||locked)make('small',b,locked?'🔒 Geschützt':'Ausgeblendet')
-   b.onclick=()=>{profile=+entry.id;input.value=entry.label;list.hidden=true;valid();input.focus()
-    msg.textContent=entry.muted||locked?'Das Foto übernimmt die Sichtbarkeit dieses Profils.':''
+   b.onclick=()=>{profile=+entry.id;input.value=entry.label;list.hidden=true;input.focus()
+    valid()
    }
   }
   if(!list.children.length)make('p',list,'Kein Treffer. Du kannst einen neuen Namen eingeben.')
@@ -1271,19 +1610,39 @@ async function markPerson(index){
  const cancel=make('button',buttons,'Abbrechen');cancel.onclick=()=>el('modal').close()
  const save=make('button',buttons,'Person zuordnen');save.className='gold';save.disabled=true
  let start=null,rect=null,working=false
- function valid(){save.disabled=working||!rect||!input.value.trim()}
+ const frames=photo.faces.filter(f=>f[3]>0&&f[4]>0)
+ function valid(){
+  const member=choices.find(e=>+e.id===profile)
+  const privacy=member&&(member.muted||hidden.names.includes(member.name.toLowerCase()))
+  save.disabled=working||!input.value.trim()
+  save.textContent=rect?'Person zuordnen':frames.length?'Gesicht auswählen':'Foto zuordnen'
+  msg.textContent=(rect?'':frames.length?'Bitte den passenden Rahmen im Bild anklicken. ':'Zuordnung zum Foto ohne Gesichtsrahmen. ')+(privacy?'Das Foto wird mit diesem Profil ausgeblendet.':'')
+ }
+ function region(x,y,w,h){
+  const left=Math.max(0,x/photo.w),top=Math.max(0,y/photo.h)
+  return [left,top,Math.min(1-left,w/photo.w),Math.min(1-top,h/photo.h)]
+ }
+ if(frames.length===1){
+  const [g,x,y,w,h]=frames[0]
+  replace=g;rect=region(x,y,w,h);place(box,rect);box.hidden=false
+  hint.textContent='Ein Gesicht ausgewählt. Namen wählen oder für eine weitere Person einen Rahmen ziehen.'
+ }
  function place(b,[x,y,w,h]){
   Object.assign(b.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'})
  }
  for(const [g,x,y,w,h,q,manual] of photo.faces){
+  if(!w||!h){
+   make('button',panel,(names[g]||'Person '+(g+1))+' – Fotozuordnung entfernen').onclick=()=>submit(g)
+   continue
+  }
   const b=make('div',stage);b.className='markBox existing'
   place(b,[x/photo.w,y/photo.h,w/photo.w,h/photo.h])
   make('small',b,names[g]||'Person '+(g+1))
   b.style.pointerEvents='auto';b.style.cursor='pointer'
   b.onpointerdown=e=>e.stopPropagation()
   b.onclick=()=>{
-   replace=g;rect=[x/photo.w,y/photo.h,w/photo.w,h/photo.h];place(box,rect);box.hidden=false
-   profile=null;input.value='';valid();suggest('');input.focus()
+   replace=g;rect=region(x,y,w,h);place(box,rect);box.hidden=false
+   valid();if(!input.value)suggest('');input.focus()
   }
   if(manual==='manual'){
    const del=make('button',panel,(names[g]||'Person '+(g+1))+' – Markierung auf diesem Foto entfernen')
@@ -1314,7 +1673,7 @@ async function markPerson(index){
  }
  stage.onpointercancel=()=>{start=null;rect=null;box.hidden=true;valid()}
  input.oninput=valid;input.onkeydown=e=>{if(e.key==='Enter')save.click()}
- save.onclick=()=>submit(null)
+ save.onclick=()=>{if(!rect&&frames.length){valid();stage.scrollIntoView({block:'center'});return}submit(null)}
  async function submit(remove){
   if(working)return
   working=true;valid()
@@ -1325,7 +1684,7 @@ async function markPerson(index){
    names=r.names;photo.faces=r.faces
    if(stage.isConnected)el('modal').close()
    await refreshLibrary();draw();notice(remove!==null?'Markierung entfernt':isShown(index)?'Person zugeordnet':'Person zugeordnet · Foto ausgeblendet')
-  }finally{working=false;valid()}
+  }finally{working=false;save.disabled=!input.value.trim()}
  }
  suggest('')
  function cleanup(){if(el('modal').open&&stage.isConnected)return;grant=null;choices=[];if(stage.isConnected)panel.replaceChildren();el('modal').removeEventListener('close',cleanup)}
@@ -1517,6 +1876,7 @@ function playClip(i){
  if(isShown(i)&&photos[i].video)api.play_video(i).then(notice)
 }
 function showMenu(e){
+ if(section==='Musik')return
  if(setup||el('modal').open||e.target.closest('input,select'))return
  e.preventDefault()
  const person=e.target.closest('#grid button[data-person],#grid .cards button[data-person]')
@@ -1739,7 +2099,7 @@ document.addEventListener('wheel',e=>{
  if(!setup&&e.ctrlKey&&!el('modal').open){e.preventDefault();changeSize(prefs.size+(e.deltaY>0?-10:10))}
 },{passive:false})
 document.addEventListener('keydown',e=>{
- if(setup||el('modal').open||e.target.matches('input,select'))return
+ if(setup||section==='Musik'||el('modal').open||e.target.matches('input,select'))return
  if(e.key==='Escape'&&!galleryOn&&zoom>1&&menu.hidden){fitWindow();return}
  if(e.key==='Escape'){if(!menu.hidden)menu.hidden=true;else if(galleryOn)toggleGallery(false)}
  if(e.ctrlKey&&e.key==='a'){e.preventDefault();selectAll()}
@@ -2014,6 +2374,7 @@ async function disableNas(){
  await api.stop_import();Object.assign(prefs,await api.init());home(true);notice('Automatischer Import deaktiviert')
 }
 function home(value,keep=false){
+ if(value&&section==='Musik'){musicRoot.replaceChildren();document.body.classList.remove('musicMode')}
  if(!keep)localOnly=false
  setup=value;document.body.classList.toggle('setup',value);el('home').hidden=!value
  if(value){
@@ -2051,9 +2412,15 @@ async function pick(key){
  updateFolders()
 }
 function switchSection(name,key=null){
+ document.body.classList.toggle('musicMode',name==='Musik')
+ if(name!=='Musik'){musicRoot.replaceChildren();el('status').textContent=photos.length+' Fotos'}
  grid.scrollTop=0
  section=name;album=key;el('find').value='';gridDirty=true
  for(let b of el('rail').querySelectorAll('[data-section]'))b.classList.toggle('active',b.dataset.section===name)
+ if(name==='Musik'){
+  homeObserver.disconnect();thumbObserver.disconnect();gridChecks.clear();grid.replaceChildren();order=[];selected.clear();current=-1
+  musicOpen();return
+ }
  renderGrid()
 }
 function openLibrary(){
@@ -2094,6 +2461,7 @@ async function start(){
  for(let [name,sym] of [['Startseite','photo'],['Fotos','photo'],['Videos','photo'],['Monatsalben','folder'],['Tage','photo'],['Personen','people'],['Orte','pin'],['Ordner','folder']]){
   let b=make('button',el('rail'),name);b.dataset.section=name;b.insertAdjacentHTML('afterbegin',icon(sym));b.onclick=()=>switchSection(name)
  }
+ const songs=make('button',el('rail'),'♫  Musik');songs.dataset.section='Musik';songs.onclick=()=>switchSection('Musik')
  const google=make('button',el('rail'),'Google Fotos');google.onclick=googlePhotos
  let config=make('button',el('rail'),'Darstellung');config.onclick=()=>settings(5)
  let other=make('button',el('rail'),'Scan & Ordner');other.insertAdjacentHTML('afterbegin',icon('gear'));other.onclick=()=>scan(false)
@@ -2128,7 +2496,7 @@ function albumTile(key,group){
   b.classList.add('face');img.src=covers[key.slice(1)];make('span',b,group.name+' · '+group.n)
   b.onclick=()=>{album=key;el('find').value='';renderGrid()};return
  }
- if(group.face){
+ if(group.face&&group.face[3]>0){
   b.classList.add('face')
   img.onload=()=>{
    img.onload=null
@@ -2148,6 +2516,7 @@ function searchText(value){
 let searchTimer
 function queueSearch(){clearTimeout(searchTimer);searchTimer=setTimeout(renderGrid,140)}
 function renderGrid(){
+ if(section==='Musik')return
  clearTimeout(searchTimer)
  if(!galleryOn)return
  let terms=searchText(el('find').value).trim().split(/\s+/)

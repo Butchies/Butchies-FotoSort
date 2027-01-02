@@ -146,6 +146,7 @@ class Studio:
         self._update=threading.Lock()
         self._pending=None
         self._manual_update=False
+        self._songs=None
         self._assignment=None
         self._installing=False
         self._message='Noch nicht geprüft'
@@ -181,6 +182,66 @@ class Studio:
         return dict(version=updates.VERSION,nasImport=json.loads(state.get("nasImport","null")),dayTitles=json.loads(state.get('dayTitles','{}')),source=state.get('source',''),dest=state.get('dest',''),
                     recursive=state.get('recursive','1')=='1',recognize=state.get('recognize','1')=='1',
                     names=json.loads(state.get('names','{}')),**self._prefs)
+
+    def music(self,action,args=None):
+        import music
+        if not self._busy.acquire(False):
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            if self._songs is None:
+                self._songs=music.Music(CONFIG.with_name('music.json'))
+            songs=self._songs
+            args=args or {}
+            pid=args.get('id','')
+            msg=''
+            if action in ('import','files','export','zip'):
+                with self._db() as db:
+                    cfg=self._state(db,'nasImport',None)
+                inbox=Path(cfg['source']).resolve() if cfg else None
+                if action=='files':
+                    paths=window.create_file_dialog(webview.OPEN_DIALOG,allow_multiple=True)
+                    if paths:
+                        files=[Path(p) for p in paths]
+                        if inbox and any(f.resolve().is_relative_to(inbox) for f in files):
+                            raise ValueError('Dateien außerhalb des Fotoeingangs auswählen.')
+                        msg=songs.scan(files[0].parent,pid,files)
+                else:
+                    folder=self.choose_folder()
+                    if folder:
+                        root=Path(folder).resolve(strict=True)
+                        if action=='import':
+                            with self._db() as db:
+                                cfg=self._state(db,'nasImport',None)
+                                if cfg and (root.is_relative_to(Path(cfg['source'])) or Path(cfg['source']).is_relative_to(root)):
+                                    raise ValueError('Musik außerhalb des automatisch geleerten Fotoeingangs wählen.')
+                            msg=songs.scan(root,pid)
+                        else:
+                            if inbox and root.is_relative_to(inbox):
+                                raise ValueError('Bitte außerhalb des Fotoeingangs exportieren.')
+                            msg='Gespeichert · '+songs.export(pid,root,action=='zip')
+            elif action=='rescan':
+                msg=' · '.join(songs.scan(Path(p)) for p in list(songs.data['roots'])) or 'Bitte zuerst einen Musikordner importieren.'
+            elif action=='show':
+                p=songs.file(args['key'])
+                subprocess.Popen([str(Path(os.environ['SystemRoot'])/'explorer.exe'),'/select,',str(p)])
+                return {}
+            elif action=='text':
+                p=songs.file(args['key'])
+                if p.suffix.lower() not in ('.txt','.md','.srt','.vtt','.lrc','.json'):
+                    raise ValueError('Datei im Explorer öffnen.')
+                with p.open('rb') as f:
+                    return dict(text=f.read(250000).decode('utf-8-sig',errors='replace'))
+            else:
+                pid=songs.apply(action,args)
+            if action!='list':
+                songs.save()
+            if songs.server is None:
+                songs.server,songs.url=music.serve(songs)
+            return dict(data=songs.data,base=songs.url,channels=music.CHANNELS,id=pid,message=msg)
+        except Exception as exc:
+            return dict(error=str(exc))
+        finally:
+            self._busy.release()
 
     def choose_folder(self):
         choice=window.create_file_dialog(webview.FOLDER_DIALOG)
@@ -1216,12 +1277,15 @@ class Studio:
                     name=name.strip()
                     if not name or len(name)>100 or (profile is None and name.lower() in private):
                         return dict(error='Bitte einen verfügbaren Namen auswählen oder eingeben.')
+                    tag=rect is None and not any(f[3] and f[4] for f in faces)
+                    if tag:rect=[0,0,1,1]
                     if not isinstance(rect,list) or len(rect)!=4 or not all(type(v) in (float,int) and 0<=v<=1 for v in rect):
                         return dict(error='Ungültiger Rahmen.')
                     x,y,w,h=rect
                     if min(w,h)<=0 or x+w>1.000001 or y+h>1.000001:
                         return dict(error='Rahmen außerhalb des Fotos.')
                     box=[x*item['w'],y*item['h'],w*item['w'],h*item['h']]
+                    if tag:box=[0,0,0,0]
                     gid=next((int(k) for k,v in names.items() if v.strip().lower()==name.lower()),None)
                     if profile is not None:
                         if type(profile) is not int:
@@ -2419,6 +2483,7 @@ if __name__=='__main__':
             threading.Thread(target=api.check,daemon=True).start()
     window.events.loaded+=loaded
     webview.start(gui='edgechromium')
+    if api._songs:api._songs.close()
     api._google.clear()
     if api._pending and (api._prefs['auto'] or api._manual_update) and not smoke and (api._installing or (not api._busy.locked() and not api._locating.locked())):
         path,digest=api._pending

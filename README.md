@@ -1,5 +1,10 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.7 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.8 · Zielversion 1.0.0
+
+## 0.13.8 · Musik und Personenzuordnung
+Unter Einstellungen → Musik die Startansicht per Miniatur wählen. Musikgalerie, Songstudio und Plattformen teilen sich einen lokalen Katalog. Einen eigenen Musikordner außerhalb des Fotoeingangs importieren. Vorschläge prüfen und per Rechtsklick bearbeiten. Der Player nutzt WebView2-Codecs. Ordner- und ZIP-Export kopieren Projektdateien ohne Upload. Originale bleiben unverändert.
+
+Person markieren wählt ein einzelnes Gesicht vor. Bei mehreren Gesichtern den Rahmen anklicken. Ohne erkannten Rahmen ist eine Fotozuordnung möglich. Ausgeblendete Profile bleiben ausgeblendet. Geschützte Profile erfordern weiterhin die Freigabe.
 
 ## 0.13.7 · Flüssigere Anzeige und private Zuordnung
 Filmstreifen mit sichtbaren Vorschaubildern und kleinem Vorlauf. Die Galerie aktualisiert bei der Auswahl nur betroffene Kacheln. Zuletzt geöffnete Originale werden begrenzt im Arbeitsspeicher gehalten. Wiederholte Auswahl und gleichbleibende Fenstergröße behalten den Zoom bei.

@@ -7,6 +7,19 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_muted_assignment_with_and_without_frame(self):
+        self.photo(self.src/'a.jpg')
+        self.photo(self.src/'b.jpg','blue')
+        self.start()
+        self.app.annotate({'2':'Eva','4':'Anna'},[])
+        self.app.mute_person(4)
+        tag=self.app.manual_person(0,'Anna',None,None,4)
+        self.assertEqual(tag['faces'][0][:5],[4,0,0,0,0])
+        box=[.1,.1,.4,.4]
+        self.app.manual_person(1,'Eva',box,None,2)
+        result=self.app.manual_person(1,'Anna',box,None,4,2)
+        self.assertEqual([f[0] for f in result['faces']],[4])
+
     def test_private_assignment_scoped(self):
         self.photo(self.src/'a.jpg')
         self.photo(self.src/'b.jpg','blue')

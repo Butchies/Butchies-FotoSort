@@ -38,7 +38,7 @@ jobs:
       - run: python -m pip install -r requirements.txt pyinstaller
       - run: python prepare.py
       - run: python -m unittest -v
-      - run: python -m PyInstaller --windowed --onedir --name "Butchies FotoSort" --add-data "studio.html:." --collect-all webview --copy-metadata google-auth --copy-metadata google-auth-oauthlib --hidden-import=win32crypt --hidden-import=webview.platforms.edgechromium --hidden-import=webview.platforms.winforms --add-data "models:models" --collect-all av --collect-all rawpy --collect-all pillow_heif --collect-all rapidocr --collect-all geonamescache --collect-all onnxruntime desktop.py
+      - run: python -m PyInstaller --windowed --onedir --name "Butchies FotoSort" --add-data "studio.html:." --collect-all webview --copy-metadata google-auth --copy-metadata google-auth-oauthlib --hidden-import=music --hidden-import=win32crypt --hidden-import=webview.platforms.edgechromium --hidden-import=webview.platforms.winforms --add-data "models:models" --collect-all av --collect-all rawpy --collect-all pillow_heif --collect-all rapidocr --collect-all geonamescache --collect-all onnxruntime desktop.py
       - uses: actions/download-artifact@v4
         with:
           name: CameraTransfer
@@ -94,4 +94,4 @@ jobs:
           file=$(find . -name 'Butchies-FotoSort-Setup-*-x64.exe' -print -quit)
           version=$(basename "$file" | sed -E 's/^Butchies-FotoSort-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64.exe$/v\1/')
           if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Filmstreifen und Auswahl beschleunigt, Bildcache und stabiler Zoom. Ausgeblendete und passwortgeschützte Personen direkt zuordnen."
+          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Musikgalerie, Songstudio und Plattformen mit Vorschau und Player. Ausgeblendete Personen direkt zuordnen."
