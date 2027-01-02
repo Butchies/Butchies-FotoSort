@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.14.0 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.14.1 · Zielversion 1.0.0
+
+## 0.14.1 · NAS-Server übernimmt Gezeiten
+Das NAS-Paket 1.2 benutzt die Ports von Gezeiten (8931 und 8098) und richtet den HTTPS-Zugang selbst ein. Uploads bis 1 GB. [Einrichtung](FERNZUGRIFF.md).
 
 ## 0.14.0 · Ausgeblendete Personen in eigenen Ordner
 Außerdem: „Ortsordner vereinen“ holt „Ort · Zeitraum“-Ordner zurück nach Ort/Datum. Zusammengeführte Fotos eines Ortes bleiben im Ortsordner. Bilder und Videos ausgeblendeter Personen zeigt nur Einstellungen → Personen → Profil → „Bilder und Videos anzeigen“.

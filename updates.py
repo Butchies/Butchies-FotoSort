@@ -6,7 +6,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-VERSION = '0.14.0'
+VERSION = '0.14.1'
 PROJECT = 'Butchies/Butchies-FotoSort'
 LATEST = f'https://api.github.com/repos/{PROJECT}/releases/latest'
 

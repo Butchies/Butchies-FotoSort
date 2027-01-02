@@ -44,3 +44,7 @@ Ausgeblendete Personen: `stash.py` (Planung und Verschieben), `Studio.stash_info
 Die Versionen 0.9.0 bis 0.13.18 stehen in der README und in der Git-Historie.
 
 Ortsordner: `stash.plan_places`, `Studio.unite_places`; `organize_nas` legt Fotos eines Ortes immer unter Ort/Datum ab (Wunsch des Nutzers).
+
+## 0.14.1 (02.01.2027, Claude)
+
+NAS-Paket 1.2.0: `nas/FotoSort/enable-remote.sh` trägt FotoSort anstelle von Gezeiten in den Website-Proxy ein (Port 8931 → 8098), Test `nas/test_proxy.py`. Basis muss Debian 11 bleiben (32-KB-Speicherseiten, Debian 12 startet nicht).

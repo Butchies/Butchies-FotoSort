@@ -23,29 +23,34 @@ SHA-256 und Dateigröße werden geprüft, gleiche Inhalte pro Ziel nur einmal ab
 
 ## WD My Cloud EX2 Ultra mit OS 5
 
-1. Im [Release 0.13.18](https://github.com/Butchies/Butchies-FotoSort/releases/tag/v0.13.18) die Datei `FotoSort-MyCloudEX2Ultra-OS5.bin` herunterladen. Die Windows-Version erhält das PC-Update separat.
-2. Docker muss laufen. Die Standardfreigabe liegt auf dem NAS unter `/mnt/HD/HD_a2/Alte Erinnerungen`. Für ein anderes Verzeichnis den absoluten NAS-Pfad als einzige Zeile in `/mnt/HD/HD_a2/fotosort-root.txt` hinterlegen. Der ausgewählte FotoSort-Hauptordner muss bereits vom PC eingerichtet sein und die Datei `.butchies-fotosort-id` enthalten.
-3. Im WD-Dashboard unter Apps das BIN-Paket manuell installieren und aktivieren. Der erste Start benötigt Internet für das Docker-Image. Bei Problemen `/mnt/HD/HD_a2/fotosort.log` prüfen. Der Server benötigt Lesezugriff für UID 65534 auf die freigegebenen Medien und den Index. Keine pauschalen Schreibrechte vergeben.
-4. Lokal am NAS mit `curl -fsS http://127.0.0.1:18097/health` prüfen. Die erwartete Antwort ist `FotoSort-1`. Bei einem Container mit eigener Netzwerkschnittstelle funktioniert diese Loopback-Adresse nur im selben Netzwerk-Namespace. Das Setup setzt wie Gezeiten den Host-Netzwerkmodus voraus.
+FotoSort übernimmt Ports und Zugang von Gezeiten: 8931 (HTTPS von außen) und 8098 (nur auf dem NAS). Vorhandene Portfreigaben für 8931 in Hub und Fritzbox bleiben gültig.
 
-## Bestehenden HTTPS-Zugang ergänzen
+1. Gezeiten im WD-Dashboard unter Apps entfernen, falls es noch da ist. Solange es läuft, startet FotoSort nicht.
+2. In FotoSort am PC muss die NAS-Hauptfotothek eingerichtet sein (Datei `.butchies-fotosort-id`). Standard ist die Freigabe „Alte Erinnerungen“. Für einen anderen Ordner den absoluten NAS-Pfad als einzige Zeile in `/mnt/HD/HD_a2/fotosort-root.txt` eintragen.
+3. Aus dem [neuesten Release](https://github.com/Butchies/Butchies-FotoSort/releases/latest) `FotoSort-MyCloudEX2Ultra-OS5.bin` laden und im WD-Dashboard unter Apps manuell installieren. Docker muss laufen. Der erste Start braucht Internet und einige Minuten.
+4. In PuTTY zusehen, bis `FERTIG. Adresse für die App: …` erscheint:
 
-Die eigentliche Serverinstallation ändert die gemeinsame Apache-Konfiguration nicht. Voraussetzung ist der funktionierende Gezeiten-Zugang mit gültigem Zertifikat auf Port 8931. Die bestehende Proxy-Konfiguration und Zertifikatsdateien vorab sichern. Im Verzeichnis `/mnt/HD/HD_a2/butchies-raucherstube/https-proxy` die tatsächlich geladene Gezeiten-Konfiguration prüfen. Im bestehenden TLS-VirtualHost für 8931 **vor** der allgemeinen ProxyPass-Regel für / die folgenden zwei Zeilen aus `nas/FotoSort/fotosort.conf` einfügen.
-
-```apache
-ProxyPass "/fotosort/" "http://127.0.0.1:18097/" timeout=240
-ProxyPassReverse "/fotosort/" "http://127.0.0.1:18097/"
+```
+tail -f /mnt/HD/HD_a2/fotosort.log
 ```
 
-Keine zweite Listen-Direktive anlegen. Im laufenden Apache-Container zuerst `apachectl -t`, bei erfolgreicher Prüfung `apachectl -k graceful`. Bei Fehlern die Sicherung zurückspielen. Anschließend den normalen Gezeiten-Aufruf und `https://DEIN-SERVER:8931/fotosort/health` auch über Mobilfunk prüfen. Port 18097 bleibt intern. Keine zusätzlichen Routerfreigaben nötig, sofern 8931 bereits extern erreichbar ist. Die Adresse /fotosort/ ist eine Statusseite. Die Galerie läuft in der Android-App.
+5. Am Handy mit mobilen Daten `https://DEINE-ADRESSE:8931/fotosort/health` öffnen. Erwartet wird `FotoSort-1`. Diese Adresse ohne `https://` und Port in der App eintragen.
+
+Der Zugang wird automatisch im HTTPS-Proxy der Website eingetragen (`https-proxy/fotosort.conf`), mit deren Zertifikat. Vorher wird `httpd-https.conf` nach `httpd-https.conf.vor-fotosort` gesichert, die alte `gezeiten.conf` heißt danach `gezeiten.conf.alt`. Lehnt Apache die Einstellung ab, wird alles zurückgesetzt. Website und Media Center bleiben unverändert. Beendet eine App-Installation den Proxy, startet FotoSort ihn wieder. Von Hand wiederholen:
+
+```
+sh /mnt/HD/HD_a2/Nas_Prog/FotoSort/enable-remote.sh
+```
+
+Das Image nutzt Debian 11, weil Debian 12 auf diesem NAS nicht startet. Debian 11 erhält seit September 2026 keine Sicherheitsupdates mehr.
 
 ## Medien freigeben
 
 - Auf dem PC Bilder und Videos mit den Häkchen auswählen. **Einstellungen → Verbindungen → Fernzugriff · Android** öffnen und die Anzahl prüfen. Die Freigabe ersetzt den bisherigen Schlüssel. Den Schlüssel jetzt kopieren und vertraulich behandeln. Wer ihn besitzt, kann die Auswahl einschließlich Namen und Original-Metadaten abrufen.
 - Der Index `.fotosort-remote.sqlite` enthält Namen, relative Pfade, Vorschaubilder, Ablaufzeit und den Hash des Schlüssels. Die NAS-Freigabe darf nur vertrauenswürdigen Benutzern zugänglich sein. Nach sieben Tagen endet der Zugriff, die Indexdatei bleibt bis zum Beenden oder Ersetzen erhalten. Der PC kann nach dem Freigeben ausgeschaltet werden.
 - Die Auswahl wird beim Freigeben auf ausgeblendete, geschützte und getrennt geführte Personen geprüft. **Vor späterem Ausblenden die Freigabe beenden.** Die Freigabe ist eine Momentaufnahme. Eine nachträgliche Änderung im PC-Katalog beendet sie nicht. Laufende Übertragungen und bereits angezeigte Inhalte werden nicht zurückgerufen.
-- `FotoSort-Android.apk` auf Android ab 8 installieren. Den eigenen vertrauenswürdigen Gezeiten-Hostnamen und den Schlüssel eingeben. Der Hostname wird gespeichert, der Schlüssel nur im Arbeitsspeicher verwendet. Die App hat eine eigene Suche und Filter für Fotos und Videos. Bei RAW und anderen nicht direkt unterstützten Formaten erscheint die vorhandene Vorschau. Videowiedergabe hängt vom Gerät und Format ab. Keine Musikfreigabe oder Bearbeitung in dieser Vorschau.
-- Unter Verbindungen jederzeit **Freigabe beenden**. Vor dem Entfernen des NAS-Pakets die Freigabe beenden und die zwei Apache-Regeln entfernen. Originale bleiben erhalten.
+- `FotoSort-Android.apk` auf Android ab 8 installieren. Den eigenen NAS-Hostnamen und den Schlüssel eingeben. Der Hostname wird gespeichert, der Schlüssel nur im Arbeitsspeicher verwendet. Die App hat eine eigene Suche und Filter für Fotos und Videos. Bei RAW und anderen nicht direkt unterstützten Formaten erscheint die vorhandene Vorschau. Videowiedergabe hängt vom Gerät und Format ab. Keine Musikfreigabe oder Bearbeitung in dieser Vorschau.
+- Unter Verbindungen jederzeit **Freigabe beenden**. Vor dem Entfernen des NAS-Pakets die Freigabe beenden. Der Proxy-Eintrag wird mit entfernt. Originale bleiben erhalten.
 
 ## Builds
 

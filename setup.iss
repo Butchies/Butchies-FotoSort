@@ -1,9 +1,9 @@
 [Setup]
 AppName=Butchies FotoSort
-AppVersion=0.14.0
+AppVersion=0.14.1
 DefaultDirName={localappdata}\Programs\Butchies FotoSort
 PrivilegesRequired=lowest
-OutputBaseFilename=Butchies-FotoSort-Setup-0.14.0-x64
+OutputBaseFilename=Butchies-FotoSort-Setup-0.14.1-x64
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 [Languages]
