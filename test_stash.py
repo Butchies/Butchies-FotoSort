@@ -113,6 +113,9 @@ class TestMergeIntoPlace(Library):
     def test_merge_stays_in_place_folder(self):
         (self.source/'.butchies-fotosort-id').write_text('t')
         with self.app._db() as db:
+            # legt sonst der NAS-Import an
+            db.execute('CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,sha TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS intake(path TEXT PRIMARY KEY,city TEXT,day TEXT)')
             self.app._set_state(db, 'nasImport', dict(dest=str(self.source), token='t'))
             for name, day in (('a.jpg', '12.04.2024'), ('b.jpg', '13.05.2025')):
                 i = self.ids[name]
