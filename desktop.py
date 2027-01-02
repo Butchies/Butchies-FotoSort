@@ -1378,7 +1378,7 @@ class Studio:
             with self._db() as db:
                 self._set_state(db,'nasImport',None)
 
-    def import_nas(self,source=None,dest=None,recursive=True,folder_mode=False,recognize=True,locations=True,videos=True):
+    def import_nas(self,source=None,dest=None,recursive=True,folder_mode=False,recognize=True,locations=True,videos=True,compact=False):
         if not self._locating.acquire(False):
             return dict(error='Bitte den Ortsabgleich abwarten.')
         if not self._busy.acquire(False):
@@ -1396,6 +1396,7 @@ class Studio:
                     recognize=saved.get('recognize',True)
                     locations=saved.get('locations',True)
                     videos=saved.get('videos',False)
+                    compact=saved.get('compact',False)
                 self._report('Eingangsordner prüfen',detail=source)
                 root=checked_folder(source,'Eingang').resolve(strict=True)
                 if automatic and root==Path(source) and not self._state(db,'pendingCatalog',False):
@@ -1433,7 +1434,7 @@ class Studio:
                             f.write(os.urandom(24).hex())
                 if self._stop.is_set():
                     return dict(message='Gestoppt')
-                config.update(videos=bool(videos),recognize=bool(recognize),locations=bool(locations))
+                config.update(compact=bool(compact and not folder_mode),videos=bool(videos),recognize=bool(recognize),locations=bool(locations))
                 config['token']=marker.read_text('ascii')
                 if len(config['token'])!=48 or linked(marker):
                     raise ValueError('NAS-Kennung ungültig.')
@@ -1510,7 +1511,7 @@ class Studio:
                 def progress(msg):
                     window.evaluate_js("el('status').textContent="+json.dumps(msg))
                 inventory=[]
-                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress,report=self._report,videos=videos,matching=matching,inventory=inventory)
+                result=nasimport.run(db,root,nas,recursive,folder_mode,walk_files,describe,record,self._stop,progress,report=self._report,videos=videos,matching=matching,inventory=inventory,compact=config["compact"])
                 self._files=[(Path(p),{f[0] for f in json.loads(d)['faces']}) for p,d in db.execute('SELECT path,data FROM photos ORDER BY id')]
             if not self._stop.is_set():
                 self._report('NAS-Fotothek aktualisieren')
@@ -1640,6 +1641,143 @@ class Studio:
             with self._db() as db:
                 self._set_state(db,'pendingCatalog',False)
         return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'+(f' · {len(failed)} Ordner ohne Zugriff' if failed else '')
+
+    def organize_nas(self,indices=None,label=''):
+        """Only rename within the verified share. Never copy/delete or overwrite media."""
+        if not self._locating.acquire(False):
+            return dict(error='Bitte Ortsabgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte Scan abwarten.')
+        moved=[]
+        try:
+            with self._db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                cfg=self._state(db,'nasImport',{})
+                if not cfg:
+                    raise ValueError('NAS-Hauptfotothek einrichten.')
+                root=Path(cfg['dest'])
+                marker=root/'.butchies-fotosort-id'
+                def verify():
+                    if root.resolve(strict=True)!=root or linked(marker) or marker.read_text('ascii')!=cfg['token']:
+                        raise ValueError('NAS-Kennung geändert.')
+                verify()
+                merge=indices is not None
+                wanted=set(indices or [])
+                label=label.strip()
+                if merge:
+                    if not wanted or not label or label.endswith('.') or label.lower() in ('raw','videos','ohne ort','alte erinnerungen'):
+                        raise ValueError('Bitte einen gültigen gemeinsamen Ordnernamen eingeben.')
+                    target(root,Path('test.jpg'),label,'01.01.2000')
+                private=set(self._state(db,'muted',[])+self._hidden(db)['names']+self._state(db,'own',[]))
+                names=self._state(db,'names',{})
+                plan=[]
+                reserved=set()
+                folders=set()
+                for i,path,raw in db.execute('SELECT id,path,data FROM photos'):
+                    if merge and i not in wanted:
+                        continue
+                    src=Path(path)
+                    item=json.loads(raw)
+                    if (item.get('deleted') or not src.is_relative_to(root) or archived_path(src)
+                            or any(names.get(str(f[0]),'').strip().lower() in private for f in item['faces'])):
+                        continue
+                    if i>=len(self._files) or self._files[i][0]!=src:
+                        raise ValueError('Fotothek geändert. Bitte neu öffnen.')
+                    parts=src.parent.relative_to(root).parts
+                    if parts and parts[-1].lower() in ('raw','videos'):
+                        parts=parts[:-1]
+                    city=(item.get('city') or '').strip()
+                    day=item.get('day') or 'Ohne Datum'
+                    if merge:
+                        wanted.discard(i)
+                        folders.add(src.parent)
+                        base=root/label
+                    else:
+                        # Only standard layouts. Preserve event folders and manual combinations.
+                        if item.get('mergedFolder') or cfg.get('folder') or any('hochzeit' in s.lower() for s in parts):
+                            continue
+                        if parts and not (len(parts)==2 and re.fullmatch(r'\d{2}\.\d{2}\.\d{4}|Ohne Datum',parts[1])
+                                          or len(parts)==1 and parts[0] in ('Ohne Ort',city,item.get('sortedCity'))):
+                            continue
+                        if city:
+                            base=target(root,Path('test.jpg'),city,'01.01.2000').parent.parent
+                        else:
+                            if not re.fullmatch(r'\d{2}\.\d{2}\.\d{4}|Ohne Datum',day):
+                                continue
+                            base=root/'Ohne Ort'/day
+                    dst=media_path(base,src)
+                    if src==dst:
+                        continue
+                    if archived_path(dst) or not dst.is_relative_to(root) or dst.resolve()!=dst or src.resolve(strict=True)!=src or not src.is_file():
+                        raise ValueError('Ungültiger NAS-Pfad: '+str(src))
+                    n=1
+                    while dst in reserved or os.path.lexists(dst):
+                        n+=1
+                        dst=dst.with_name(f'{src.stem} ({n}){src.suffix}')
+                    reserved.add(dst)
+                    plan.append((i,src,dst,item,nasimport.fingerprint(src)))
+                if merge and (wanted or len(folders)<2):
+                    raise ValueError('Bitte mindestens zwei verfügbare Ordner auswählen.')
+                if not merge and cfg.get('folder'):
+                    return dict(error='Ereignisablage aktiv. Zuerst unter Scan & Ordner die Ablage „Ort · nur ohne Ort nach Datum“ wählen.')
+                if not plan and (merge or cfg.get('compact')):
+                    return dict(message='Keine passenden Dateien zu verschieben.')
+                future='' if merge else 'Auch neue Importe nach Ort und nur bei fehlendem Ort nach Datum ablegen.\n'
+                example='\n'.join(f'{a.relative_to(root)} → {b.relative_to(root)}' for _,a,b,_,_ in plan[:5])
+                if not window.create_confirmation_dialog(NAME,f'{future}{len(plan)} Originaldateien auf dem NAS verschieben?\n{root}\n{example}\nGleiche Dateinamen werden nummeriert. Nur leere Quellordner werden entfernt.'):
+                    return dict(cancelled=True)
+                verify()
+                if not merge:
+                    cfg['compact']=True
+                    self._set_state(db,'nasImport',cfg)
+                self._stop.clear()
+                changed={}
+                for pos,(i,src,dst,item,stamp) in enumerate(plan):
+                    self._report('NAS-Ordner zusammenführen' if merge else 'NAS ordnen',pos,len(plan),src.name)
+                    if self._stop.is_set():
+                        raise ValueError('Gestoppt. Änderungen werden zurückgesetzt.')
+                    dst.parent.mkdir(parents=True,exist_ok=True)
+                    if (src.resolve(strict=True)!=src or dst.parent.resolve()!=dst.parent or os.path.lexists(dst)
+                            or nasimport.fingerprint(src)!=stamp):
+                        raise ValueError('Pfad oder Datei geändert: '+str(src))
+                    src.rename(dst)
+                    moved.append((src,dst))
+                    if nasimport.fingerprint(dst)[:2]!=stamp[:2]:
+                        raise ValueError('Datei nach Umbenennen verändert.')
+                    item.update(folder=str(dst.parent.relative_to(root)),name=dst.name)
+                    if merge:
+                        item['mergedFolder']=True
+                    else:
+                        item['sortedCity']=item.get('city','')
+                    db.execute('UPDATE photos SET path=?,data=? WHERE id=?',(str(dst),json.dumps(item),i))
+                    for table in ('hashes','intake'):
+                        db.execute(f'DELETE FROM {table} WHERE path=?',(str(dst),))
+                        db.execute(f'UPDATE {table} SET path=? WHERE path=?',(str(dst),str(src)))
+                    changed[i]=dict(folder=item['folder'],name=dst.name)
+            for i,_,dst,_,_ in plan:
+                self._files[i]=(dst,self._files[i][1])
+            for parent in {src.parent for src,_ in moved}:
+                if parent!=root:
+                    try:
+                        if parent.resolve()==parent:
+                            parent.rmdir()
+                    except OSError:
+                        pass
+            return dict(changed=changed,compact=cfg.get('compact',False),message=f'{len(plan)} Dateien auf dem NAS verschoben.')
+        except Exception as exc:
+            failed=[]
+            for src,dst in reversed(moved):
+                try:
+                    if os.path.lexists(src) or dst.resolve()!=dst or src.parent.resolve()!=src.parent:
+                        raise OSError()
+                    dst.rename(src)
+                except OSError:
+                    failed.append(str(dst))
+            return dict(error=str(exc)+(' · Rücknahme fehlgeschlagen, bitte prüfen: '+', '.join(failed) if failed else ''))
+        finally:
+            self._busy.release()
+            self._locating.release()
 
     def assign_video(self,index,folder):
         """Move one clip under a selected library folder, never replace an existing file."""

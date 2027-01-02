@@ -1,5 +1,10 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.3 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.4 · Zielversion 1.0.0
+
+## 0.13.4 · NAS-Ordnung
+Ordner zeigt Pfad, Ort und Aufnahmedatum oder Zeitraum. „NAS nach Ort ordnen“ verschiebt nach Bestätigung sichtbare Standardablagen in den Ortsordner, bei fehlendem Ort nach Ohne Ort/Datum. Das aktiviert diese Ablage auch für neue Importe. Eigene Ereignisordner bleiben erhalten. Die bisherige Sortierung bleibt unter Scan und Ordner wählbar.
+
+„Ordner zusammenführen“ verschiebt die verfügbaren katalogisierten Medien direkt aus den ausgewählten Ordnern in einen gemeinsamen NAS-Ordner. Unterordner separat auswählen. RAW und Videos werden getrennt. Namenskonflikte werden nummeriert. Archiv, private Profile, eigene Personenordner und unerkannte Dateien bleiben außen vor. Vor großen Umzügen separat sichern. Bei Verbindungsabbruch kann die Rücknahme unvollständig sein.
 
 ## 0.13.3 · Personenlisten
 Einstellungen → Personen zeigt ausgeblendete Profile mit Gesicht, Name, Bearbeiten und Wieder einblenden. Unter Namen bearbeiten kannst du alle zugänglichen Profile durchsuchen. Beim manuellen Markieren öffnet Namen ▾ die Liste verfügbarer Namen mit Vorschau.

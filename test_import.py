@@ -7,6 +7,48 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_physical_merge(self):
+        a=self.photo(self.nas/'A'/'bild.jpg')
+        b=self.photo(self.nas/'B'/'bild.jpg','blue')
+        self.start()
+        self.assertIn('error',self.app.organize_nas([0,1],'Ausgeblendet'))
+        desktop.window.create_confirmation_dialog.return_value=False
+        self.assertTrue(self.app.organize_nas([0,1],'Reise')['cancelled'])
+        desktop.window.create_confirmation_dialog.return_value=True
+        rename=Path.rename
+        def fail(p,dst):
+            if p.parent.name in ('A','B') and '(2)' in dst.name:
+                raise OSError('Netzwerk')
+            return rename(p,dst)
+        with patch.object(Path,'rename',fail):
+            self.assertIn('error',self.app.organize_nas([0,1],'Reise'))
+        self.assertTrue(a.exists() and b.exists())
+        original={a.read_bytes(),b.read_bytes()}
+        r=self.app.organize_nas([0,1],'Reise')
+        self.assertIn('changed',r,r)
+        self.assertEqual(original,{p.read_bytes() for p in (self.nas/'Reise').glob('*.jpg')})
+        again=desktop.Studio()
+        again.init()
+        again.restore_library()
+        self.assertTrue(all(p.parent==self.nas/'Reise' for p,_ in again._files))
+
+    def test_nas_order_and_future_import(self):
+        self.photo(self.nas/'Jena'/'01.01.2027'/'a.jpg')
+        self.photo(self.nas/'Ohne Ort'/'Ohne Datum'/'b.jpg','blue')
+        wedding=self.photo(self.nas/'Jena'/'Hochzeit'/'c.jpg')
+        self.start()
+        self.app.annotate({},[[i,'Jena' if p.name!='b.jpg' else '','01.01.2027'] for i,(p,_) in enumerate(self.app._files)])
+        r=self.app.organize_nas()
+        self.assertIn('changed',r,r)
+        self.assertTrue(wedding.exists())
+        self.assertTrue((self.nas/'Jena'/'a.jpg').exists())
+        self.assertTrue((self.nas/'Ohne Ort'/'01.01.2027'/'b.jpg').exists())
+        self.photo(self.src/'neu.jpg','green')
+        with self.app._db() as db:
+            db.execute("INSERT INTO places VALUES ('50.93,11.58','Jena')")
+        with patch.object(desktop,'metadata',return_value=('01.01.2027','gps')),patch.object(desktop.places,'coordinates',return_value=(50.93,11.58)):
+            r=self.app.import_nas(str(self.src),str(self.nas),compact=True)
+        self.assertTrue((self.nas/'Jena'/'neu.jpg').exists(),r)
     def test_profile_name_keeps_recognition_and_privacy(self):
         old=self.app.mute_person(0)['names']['0']
         with self.app._db() as db:

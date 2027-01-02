@@ -164,7 +164,7 @@ def check_all(db,nas,walk,stop,report):
     return ('Gestoppt · ' if stop.is_set() else '')+f'{checked} geprüft · {changed} geändert · {len(errors)} Fehler'
 
 
-def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None,videos=False,matching=None,inventory=None):
+def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,copy_only=False,report=None,videos=False,matching=None,inventory=None,compact=False):
     check_roots(root,nas)
     db.execute('CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,sha TEXT)')
     index={}
@@ -248,6 +248,8 @@ def run(db,root,nas,recursive,folder_mode,walk,describe,record,stop,progress,*,c
                 if folder_mode or any('hochzeit' in s.casefold() for s in [root.name,*p.parent.relative_to(root).parts]):
                     rel=dst.relative_to(nas)
                     dst=events.setdefault(rel.parts[1],dst.parents[len(rel.parts)-2])/Path(*rel.parts[1:])
+                elif compact and city:
+                    dst=media_path(nas/city.strip().rstrip(". "),p)
                 elif p.suffix.lower() in VIDEOS and matching and city and day:
                     options=matching.get((city.strip().casefold(),day),set())
                     if len(options)==1:

@@ -187,7 +187,7 @@ main{display:flex;flex-direction:column;min-width:0}#viewer{position:relative;fl
 <label for="source">Fotoordner </label><div class="row pathrow"><input id="source" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Fotos" oninput="folderInput()"><button class="picker" onclick="pick('source')" title="Fotoordner auswählen" data-i="folder">Durchsuchen</button></div>
 <div class="choices"><label><input id="recursive" type="checkbox" checked> Unterordner</label><label><input id="recognize" type="checkbox" checked> Gesichter gruppieren</label><label><input id="videos" type="checkbox" checked> Videos importieren</label><label><input id="locations" type="checkbox" checked> Orte zuordnen</label></div>
 <label for="dest">Zielordner <em>Optional</em></label><div class="row pathrow"><input id="dest" class="flex" type="text" spellcheck="false" autocomplete="off" placeholder="\\NAS\Sortiert" oninput="folderInput()"><button class="picker" onclick="pick('dest')" title="Zielordner auswählen" data-i="folder">Durchsuchen</button></div>
-<label id="sortLabel">Sortierung beim Kopieren</label><select id="sortMode"><option>Ort → Datum</option><option>Person → Ort → Datum</option><option>Person</option><option>Ort → Ordner</option></select>
+<label id="sortLabel">Sortierung beim Kopieren</label><select id="sortMode"><option>Ort → Datum</option><option>Person → Ort → Datum</option><option>Person</option><option>Ort → Ordner</option><option>Ort · nur ohne Ort nach Datum</option></select>
 <p id="safety">Beim Scan bleiben deine Originale unverändert.</p>
 <div class="row"><button id="backHome" hidden onclick="home(false)">Zurück</button><button id="launch" class="gold flex" onclick="beginScan()" disabled>Fotothek erstellen <span data-i="right"></span></button></div>
 </div></div></section>
@@ -593,10 +593,65 @@ async function destination(){
  if(!chosen)return false
  return setTarget(chosen,notice)
 }
+function folderCaption(ids){
+ const dates=[...new Set(ids.map(i=>photos[i].day).filter(Boolean))].sort((a,b)=>a.split('.').reverse().join('').localeCompare(b.split('.').reverse().join('')))
+ const cities=[...new Set(ids.map(i=>photos[i].city).filter(Boolean))]
+ return [cities.length===1?cities[0]:cities.length?cities.length+' Orte':'Ohne Ort',dates.length>1?dates[0]+' – '+dates.at(-1):dates[0]||'Ohne Datum'].join(' · ')
+}
+async function organizeNas(ids=null,label=''){
+ if(busy)return notice('Bitte laufenden Scan abwarten.')
+ el('modal').close();busy=true
+ try{
+  await withProgress('NAS ordnen',async()=>{
+   const r=await api.organize_nas(ids,label)
+   if(r.cancelled)return
+   if(r.error)return r.error
+   if(r.changed){
+    prefs.nasImport.compact=r.compact
+    for(const [i,v] of Object.entries(r.changed)){
+     Object.assign(photos[i],v);strip.children[i].title=v.name
+    }
+    selected.clear();current=-1;album=null;gridDirty=true
+    await refreshLibrary()
+   }
+   return r.message
+  })
+ }finally{busy=false}
+}
+function mergeNas(anchor){
+ dialog('Ordner auf dem NAS zusammenführen')
+ const input=field('Gemeinsamer Ordner','')
+ input.placeholder='z. B. Urlaub 2026'
+ make('p',panel,'Ziel unter '+prefs.nasImport.dest+'. Ausgewählte Medien werden verschoben. RAW und Videos bleiben getrennt. Orte und Aufnahmedaten bleiben erhalten.')
+ const choices=new Map()
+ for(let i=0;i<photos.length;i++)if(isShown(i)&&!inOwn(i)){
+  const key=photos[i].folder
+  if(!choices.has(key))choices.set(key,[])
+  choices.get(key).push(i)
+ }
+ const items=[]
+ const msg=make('p',panel)
+ const run=action('Verschieben prüfen …',()=>organizeNas(chosen(),input.value))
+ function chosen(){return items.filter(([cb])=>cb.checked).flatMap(([,ids])=>ids)}
+ function update(){
+  const n=items.filter(([cb])=>cb.checked).length
+  msg.textContent=n+' Ordner · '+chosen().length+' Medien'
+  run.disabled=n<2||!input.value.trim()
+ }
+ for(const [key,ids] of [...choices].sort(([a],[b])=>a.localeCompare(b,'de'))){
+  const line=make('label',panel),cb=make('input',line);cb.type='checkbox'
+  cb.checked=key===anchor||(explicitSelection&&ids.every(i=>selected.has(i)))
+  cb.onchange=update;items.push([cb,ids])
+  line.append(key+' · '+folderCaption(ids)+' · '+ids.length)
+ }
+ input.oninput=update;update();input.focus()
+}
 function targetSettings(){
  if(prefs.nasImport){
   make('b',panel,'NAS-Hauptordner')
   make('p',panel,prefs.nasImport.dest)
+  action('NAS nach Ort ordnen …',()=>organizeNas())
+  make('p',panel,'Bekannte Orte erhalten einen gemeinsamen Ordner. Ohne Ort wird nach Datum getrennt. Ereignisordner bleiben erhalten. Gilt nach Bestätigung auch für neue Importe.')
   action('NAS vollständig prüfen …',async()=>{
    if(busy)return notice('Bitte laufenden Scan abwarten.')
    el('modal').close();busy=true
@@ -1133,7 +1188,7 @@ function sortGroups(a,b){
   return (sort==='old'?1:-1)*natural(key(a),key(b))
  }
  if(section==='Personen'&&!['name','desc'].includes(sort))return b[1].n-a[1].n
- const name=g=>section==='Ordner'?shortFolder(g[0]):g[1].name
+ const name=g=>g[1].name
  return sort==='original'?0:(sort==='desc'?-1:1)*natural(name(a),name(b))
 }
 async function assignVideo(i){
@@ -1190,6 +1245,7 @@ function showMenu(e){
  }else if(target?.dataset.city!==undefined){
   item('Fotos zum Ausblenden auswählen …','',()=>{switchSection('Orte',target.dataset.city);notice('Fotos auswählen, dann Rechtsklick → Auswahl ausblenden …')})
  }else if(folder!==undefined){
+  if(prefs.nasImport)item('Ordner auf NAS zusammenführen …','',()=>mergeNas(folder))
   item('Ordner umbenennen …','',()=>renameEntry(+target.dataset.anchor,true))
   item('GPS für Ordner · Google Maps …','',()=>mapGps(photos.map((_,i)=>i).filter(i=>photos[i].folder===folder&&!inOwn(i))))
   item('Ordner ausblenden …','',()=>hideEvent(folder,+target.dataset.anchor))
@@ -1566,8 +1622,8 @@ function nasMode(){
  el('safety').textContent=on?'Nach SHA-256-Abgleich löscht FotoSort die Dateien im Scanordner dauerhaft, auch bei identischen NAS-Kopien.':'Beim Scan bleiben deine Originale unverändert.'
  el('form').querySelector('[for=dest]').textContent=on?'NAS-Hauptordner':'Zielordner (optional)'
  el('form').querySelector('[for=source]').textContent=on?'Scanordner':'Fotoordner'
- for(const opt of el('sortMode').options)opt.disabled=on&&[1,2].includes(opt.index)
- if(on&&el('sortMode').selectedOptions[0].disabled)el('sortMode').selectedIndex=0
+ for(const opt of el('sortMode').options)opt.disabled=on?[1,2].includes(opt.index):opt.index===4
+ if(el('sortMode').selectedOptions[0].disabled)el('sortMode').selectedIndex=0
  el('launch').firstChild.textContent=on?(prefs.nasImport?'Jetzt abgleichen ':'Speichern und abgleichen '):prefs.source?'Nur neue Bilder scannen ':'Fotothek erstellen '
 }
 async function restoreRows(){restoring=true;try{await api.restore_library()}finally{restoring=false}}
@@ -1629,7 +1685,7 @@ async function runNas(auto){
  return result
 }
 async function nasWork(auto){
- const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3,el('recognize').checked,el('locations').checked,el('videos').checked)
+ const r=auto?await api.import_nas():await api.import_nas(source,dest,el('recursive').checked,el('sortMode').selectedIndex===3,el('recognize').checked,el('locations').checked,el('videos').checked,el('sortMode').selectedIndex===4)
  if(r.cancelled&&!auto)return
  if(r.idle)return false
  Object.assign(prefs,await api.init())
@@ -1658,7 +1714,7 @@ function home(value,keep=false){
   }
   if(prefs.nasImport&&!localOnly){
    source=prefs.nasImport.source;dest=prefs.nasImport.dest;el('recursive').checked=prefs.nasImport.recursive
-   el('sortMode').selectedIndex=prefs.nasImport.folder?3:0
+   el('sortMode').selectedIndex=prefs.nasImport.folder?3:prefs.nasImport.compact?4:0
   }
   el('backHome').hidden=!prefs.source
   el('intro').querySelector('h1').textContent=prefs.source?'Fotothek ergänzen':'Deine Fotothek einrichten'
@@ -1697,7 +1753,7 @@ async function beginScan(){
  try{
   if(await offerShares(source,p=>{source=p;updateFolders()}))return
   if(dest&&await offerShares(dest,p=>{dest=p;updateFolders()}))return
-  el('mode').selectedIndex=el('sortMode').selectedIndex;savePrefs()
+  el('mode').selectedIndex=el('sortMode').selectedIndex===4?0:el('sortMode').selectedIndex;savePrefs()
   if(!localOnly){
    if(!dest)return notice('NAS-Hauptfotothek angeben')
    return await runNas(false)
@@ -1741,7 +1797,7 @@ function groupsFor(p){
  if(section==='Monatsalben')return [[month(p),month(p)]]
  if(section==='Tage')return [[p.day||'Ohne Datum',dateLabel(p.day)||'Ohne Datum']]
  if(section==='Personen')return p.faces.map(f=>['p'+f[0],names[f[0]]||'Person '+(f[0]+1),f])
- if(section==='Ordner')return [[p.folder,shortFolder(p.folder)]]
+ if(section==='Ordner')return [[p.folder,p.folder]]
  let k=section==='Orte'?p.city||'Ohne Ortsangabe':p.folder
  return [[k,k]]
 }
@@ -1749,7 +1805,7 @@ function albumTile(key,group){
  let b=make('button',grid);b.className='album';checkable(b,group.ids)
  if(section==='Tage'&&photos[group.i].day)b.dataset.day=key
  if(section==='Orte')b.dataset.city=key
- if(section==='Ordner'){b.dataset.folder=key;b.dataset.anchor=group.i;b.title=key}
+ if(section==='Ordner'){b.dataset.folder=key;b.dataset.anchor=group.i;b.title=key+' · '+folderCaption(group.ids)}
  let item=photos[group.i],img=make('img',b);img.loading='lazy'
  if(group.face){b.dataset.person=key.slice(1)}
  if(group.face&&covers[key.slice(1)]){
@@ -1767,6 +1823,7 @@ function albumTile(key,group){
   }
  }
  img.src=item.thumb;make('span',b,group.name+' · '+group.n)
+ if(section==='Ordner'){const sub=make('small',b,folderCaption(group.ids));sub.style.cssText='display:block;white-space:normal;padding:0 8px 8px;color:#49616b'}
  b.onclick=()=>{album=key;el('find').value='';renderGrid()}
 }
 function searchText(value){
@@ -1796,6 +1853,13 @@ function renderGrid(){
     group.ids.push(i);group.n++
    }
    make('h3',grid,section)
+   if(section==='Ordner'&&prefs.nasImport){
+    const tools=make('div',grid);tools.style.cssText='grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap'
+    tools.oncontextmenu=e=>{e.preventDefault();e.stopPropagation()}
+    make('button',tools,'Ordner zusammenführen …').onclick=()=>mergeNas(null)
+    make('button',tools,'NAS nach Ort ordnen …').onclick=()=>organizeNas()
+    for(const b of tools.children)b.style.cssText='padding:9px 16px;border:1px solid #007b83;color:#00666d'
+   }
    for(let [key,group] of [...buckets].sort(sortGroups))albumTile(key,group)
    if(!buckets.size)make('div',grid,loading?'Fotos werden eingelesen …':'Keine Treffer').className='empty'
    order=[...new Set([...buckets.values()].flatMap(g=>g.ids))]
