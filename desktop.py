@@ -9,6 +9,7 @@ import rawpy
 import pillow_heif
 import updates, frame, places, time, exifgps, struct, offline
 from cluster import group_faces
+from learning import appearance,assess
 from shares import server_only, list_shares
 pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
@@ -929,34 +930,53 @@ class Studio:
     def _analyze(self,db,ai,idx,item,im):
         """Gesichter eines Fotos speichern, noch ohne Personen."""
         found=list(ai.scan(im))
+        previous=list(db.execute('SELECT box,vector,quality,good,usable,crop FROM faces WHERE photo=?',(idx,)))
         db.execute('DELETE FROM faces WHERE photo=?',(idx,))
+        looks={}
         for face in found:
             box=list(face['box'])
             crop=face_cover(im,box) if face['usable'] else ''
+            if crop:looks[json.dumps(box)]=appearance(im,box)
             db.execute('INSERT INTO faces VALUES (?,?,?,?,?,?,?)',(idx,json.dumps(box),face['vector'].tobytes(),
                        face['quality'],face['good'],face['usable'],crop))
         # bisherige Rahmen (mit ihren Namen) auf die neue Bildgröße umrechnen
         if item.get('w') and item.get('h'):
             sx,sy=im.width/item['w'],im.height/item['h']
             item['faces']=[[f[0],f[1]*sx,f[2]*sy,f[3]*sx,f[4]*sy,*f[5:]] for f in item.get('faces',[])]
-        item.update(w=im.width,h=im.height,analyzed=True)
+        # Preserve a missing reference when a detector misses a previously marked face.
+        for raw,vector,q,good,usable,crop in previous:
+            old=json.loads(raw)
+            if not item.get('w') or not item.get('h'):continue
+            scaled=[old[0]*sx,old[1]*sy,old[2]*sx,old[3]*sy]
+            if not any(f[6:]==['manual'] and overlap(scaled,f[1:5])>.3 for f in item['faces']):continue
+            if any(overlap(scaled,f['box'])>.3 for f in found):continue
+            db.execute('INSERT INTO faces VALUES (?,?,?,?,?,?,?)',(idx,json.dumps(scaled),vector,q,good,usable,crop))
+        item.update(w=im.width,h=im.height,analyzed=True,looks=looks)
 
-    def _regroup(self,db):
+    def _regroup(self,db,review=False):
         """Alle gespeicherten Gesichter gemeinsam zu Personen sortieren."""
         names={int(k):v for k,v in self._state(db,'names',{}).items() if v.strip()}
         rows={i:json.loads(d) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')}
         faces=[]
+        detections={}
+        for photo,raw in db.execute('SELECT photo,box FROM faces'):
+            detections.setdefault(photo,[]).append(json.loads(raw))
         for photo,box,vector,quality,good,usable,crop in db.execute('SELECT * FROM faces'):
             item=rows.get(photo)
             if not item or item.get('deleted') or not item.get('analyzed'):
                 continue
+            look=item.get('looks',{}).get(box)
             box=json.loads(box)
-            if any(f[6:]==['manual'] and overlap(box,f[1:5])>0.3 for f in item['faces']):
-                continue
-            label=next((names[f[0]].strip().lower() for f in item['faces']
-                        if f[0] in names and overlap(box,f[1:5])>0.3),'')
+            matched=[f for f in item['faces'] if overlap(box,f[1:5])>.3]
+            manual=[f for f in matched if f[6:]==['manual']]
+            if len(manual)>1:continue
+            prev=manual[0] if manual else max(matched,key=lambda f:overlap(box,f[1:5]),default=None)
+            if manual and (not usable or sum(overlap(b,manual[0][1:5])>.3 for b in detections[photo])!=1):continue
+            label=names.get(prev[0],'').strip().lower() if prev else ''
+            if manual and not label:continue
             faces.append(dict(photo=photo,box=box,vector=np.frombuffer(vector,dtype='<f4'),quality=quality,
-                              good=bool(good),usable=bool(usable),crop=crop,label=label))
+                              good=bool(good),usable=bool(usable),crop=crop,label=label,
+                              manual=bool(manual),look=look,day=item.get('day'),prior=prev[0] if prev else None))
         ignored=[np.frombuffer(b,dtype='<f4') for (b,) in db.execute('SELECT vector FROM face_ignored')]
         # Keep a local recognition anchor even if the last original was archived.
         present={f['label'] for f in faces}
@@ -967,12 +987,16 @@ class Studio:
                 names[max([*names,*(f[0] for item in rows.values() for f in item['faces'])],default=-1)+1]=label
             faces.append(dict(photo=-len(faces)-1,label=label,vector=np.frombuffer(vector,dtype='<f4'),
                               good=True,usable=True,crop='',quality=0))
+        private=set(self._state(db,'muted',[])+self._hidden(db)['names']+self._state(db,'own',[]))
+        assess(faces,ignored,private)
         persons=group_faces(faces,ignored,self._state(db,'min_photos',4))
+        queue=[]
         named={}
         for gid in sorted(names):
             named.setdefault(names[gid].strip().lower(),gid)
         # Fotos, die noch nicht neu gescannt sind, behalten ihre Zuordnung
         reserved={f[0] for item in rows.values() for f in item.get('faces',[]) if not item.get('analyzed') or f[6:]==['manual']}
+        reserved.update(f[0] for item in rows.values() if not item.get('deleted') for f in item.get('faces',[]) if f[0] in names)
         used=set(named.values())|reserved
         assigned={i:[] for i,item in rows.items() if item.get('analyzed') and not item.get('deleted')}
         kept={str(gid):names[gid] for label,gid in named.items()
@@ -982,22 +1006,27 @@ class Studio:
         db.execute('DELETE FROM face_covers')
         chosen=[(np.frombuffer(v,dtype='<f4'),image) for v,image in db.execute('SELECT vector,image FROM face_chosen')]
         number=0
+        from collections import Counter
+        old_ids={f['prior'] for f in faces if f.get('prior') is not None}
         for person in persons:
             label=next((faces[i]['label'] for i in person if faces[i]['label']),'')
             if label:
                 gid=named[label]
                 kept[str(gid)]=names[gid]
             else:
-                while number in used:
+                votes=Counter(faces[i]['prior'] for i in person if faces[i].get('prior') is not None and faces[i]['prior'] not in used)
+                while number in used or number in old_ids:
                     number+=1
-                gid=number
+                gid=votes.most_common(1)[0][0] if votes else number
                 used.add(gid)
             for i in person:
                 face=faces[i]
-                if face['photo']<0:
+                if face['photo']<0 or face.get('manual'):
+                    continue
+                if label and label not in private and 'review' in face:
                     continue
                 assigned[face['photo']].append([gid,*face['box'],face['quality']])
-            best=max((faces[i] for i in person if faces[i]['crop']),default=None,
+            best=max((faces[i] for i in person if faces[i]['crop'] and not (label and 'review' in faces[i])),default=None,
                      key=lambda face:(face['good'],face['quality']))
             # selbst gewähltes Titelbild geht vor
             own=next((image for vector,image in chosen
@@ -1008,18 +1037,34 @@ class Studio:
                 db.execute('INSERT OR REPLACE INTO face_covers VALUES (?,?,?)',(gid,1e12,own))
             elif best:
                 db.execute('INSERT OR REPLACE INTO face_covers VALUES (?,?,?)',(gid,best['quality'],best['crop']))
+        for gid,cover in saved.items():
+            if gid in reserved:
+                db.execute('INSERT OR IGNORE INTO face_covers VALUES (?,?,?)',(gid,1e12,cover))
         changed={}
         for idx,found in assigned.items():
             item=rows[idx]
             manual=[f for f in item['faces'] if f[6:]==['manual']]
             found[:]=manual+[f for f in found if all(m[0]!=f[0] for m in manual)]
+            # Keep named assignments even when a scan missed the face.
+            for f in item['faces']:
+                if f[0] in names and not any(g[0]==f[0] or overlap(f[1:5],g[1:5])>.3 for g in found):
+                    found.append(f)
             item['faces']=found
             db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
             if idx<len(self._files):
                 self._files[idx]=(self._files[idx][0],{f[0] for f in found})
             changed[idx]=dict(faces=found,w=item['w'],h=item['h'])
         self._set_state(db,'names',kept)
-        return dict(photos=changed,names=kept)
+        if review:
+            for f in faces:
+                if 'review' not in f or f['photo']<0:continue
+                i=f['photo']
+                item=rows[i]
+                if any(names.get(m[0],'').strip().lower() in private for m in item['faces']):continue
+                match=next((m for m in item['faces'] if overlap(f['box'],m[1:5])>.3),None)
+                if match and (match[0] in names or match[6:]==['manual']):continue
+                queue.append(dict(index=i,box=f['box'],score=f['review'],replace=match[0] if match else None))
+        return dict(photos=changed,names=kept,review=queue)
 
     def face_choices(self,group):
         """Bilder einer Person, aus denen man das Titelbild wählen kann; beste zuerst."""
@@ -1104,7 +1149,8 @@ class Studio:
                         return dict(error='Zu viele Fotos nicht lesbar. NAS erreichbar?')
             window.evaluate_js("el('status').textContent='2/2 Personen einsortieren …'")
             with self._db() as db:
-                result=self._regroup(db)
+                result=self._regroup(db,review=True)
+                result['review']=[r for r in result['review'] if r['index'] not in blocked]
                 self._set_state(db,'run',None)
             return result
         finally:

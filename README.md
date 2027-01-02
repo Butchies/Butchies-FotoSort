@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.13 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.14 · Zielversion 1.0.0
+
+## 0.13.14 · Personen lernen und unsichere Gesichter prüfen
+Nach einem manuellen Personenscan erscheinen auswertbare, noch unbekannte Gesichter unter 60 % Vergleichswert. Der Wert basiert auf SFace-Ähnlichkeit, nicht auf einer kalibrierten Wahrscheinlichkeit. Bei ähnlichen Gesichtern am selben Tag können ähnliche Farben im Haar- und Oberkörperbereich den Vergleich um höchstens 5 Prozentpunkte stützen. Nur eindeutig zu einem erkannten Gesicht passende manuelle Rahmen werden als lokale Referenz verwendet. Ganze Bilder oder Ordner sind keine Trainingsbeispiele. Überspringen gilt für den laufenden Durchgang. Unter Einstellungen → Personen lässt sich die Prüfung bis zum Programmende fortsetzen. Die eigenständige Android-Vorschau und das WD-Paket bleiben bei [0.13.13](https://github.com/Butchies/Butchies-FotoSort/releases/tag/v0.13.13).
 
 ## 0.13.13 · Fernzugriff als Vorschau
 [WD-Server installieren, Apache einrichten und Android verbinden](FERNZUGRIFF.md). Eigenständige Android-App und WD-OS5-BIN im Release. Nur explizit freigegebene NAS-Medien, keine Schreiboperationen per App.

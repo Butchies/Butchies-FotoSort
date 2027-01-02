@@ -404,12 +404,13 @@ function personProperties(id){
 async function rescanAll(){
  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
  dialog('Alles neu einscannen')
- make('p',panel,'Die Personenliste wird gelöscht und neu aufgebaut, vergebene Namen bleiben. Datum und GPS werden neu aus den Dateien gelesen, neue Fotos gesucht und am Ende Orte für Fotos ohne GPS vorgeschlagen. Bei vielen Fotos dauert das lange.')
+ make('p',panel,'Manuelle Markierungen, Profilbilder und Namen bleiben erhalten. Unklare Gesichter unter 60 % Ähnlichkeit kannst du danach prüfen. Datum und GPS werden neu aus den Dateien gelesen, neue Fotos gesucht und am Ende Orte für Fotos ohne GPS vorgeschlagen. Bei vielen Fotos dauert das lange.')
  action('Jetzt starten',async()=>{
   el('modal').close()
   if(!await resyncData())return
-  if(!await rebuildPeople())return
+  if(!await rebuildPeople(false))return
   await aiPlaces()
+  if(el('modal').open)el('modal').addEventListener('close',checkFaces,{once:true});else checkFaces()
  })
 }
 function applyPeople(result){
@@ -1363,7 +1364,7 @@ function settings(tab=2){
  ;['Personen','Orte','Ordner und Formate','Speichern','Updates','Darstellung','Verbindungen','Musik'].forEach((label,i)=>{
  let b=make('button',nav,label);b.insertAdjacentHTML('afterbegin',icon(['photo','pen','folder','copy','refresh','photo','folder','folder'][i]))
  b.onclick=()=>{panel.replaceChildren();for(let x of nav.children)x.classList.toggle('active',x===b)
- if(i===0){toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',profileDirectory);action('Alles neu einscannen',()=>{el('modal').close();rescanAll()});action('Nur Personen neu scannen',()=>{el('modal').close();rebuildPeople()});peopleSettings()}
+ if(i===0){if(faceQueue.length)action('Gesichter prüfen · '+faceQueue.length,()=>{el('modal').close();setTimeout(checkFaces,0)});toggle('Kleine Gesichter markieren','small');action('Namen bearbeiten',profileDirectory);action('Alles neu einscannen',()=>{el('modal').close();rescanAll()});action('Nur Personen neu scannen',()=>{el('modal').close();rebuildPeople()});peopleSettings()}
  if(i===1){toggle('Online-Ortssuche über OpenStreetMap (sendet GPS-Koordinaten oder Ortsnamen an Nominatim)','online');action('Orte aus GPS ergänzen',locatePlaces);make('p',panel,'GPS: '+(photos[current]?.gps||'–'));action('Ort und Datum bearbeiten',()=>{el('modal').close();edit()});aiSettings()}
  if(i===2){exclusionsPanel();let sel=el('mode').cloneNode(true);sel.removeAttribute('id');sel.removeAttribute('onchange');sel.selectedIndex=prefs.mode;panel.append(sel);make('p',panel,'✓  JPG im Zielordner');make('p',panel,'RAW im Unterordner RAW. Videos im Unterordner Videos. Bei Ereignissen bleibt die vorhandene Struktur erhalten. Hochzeit wird auch bei Ort → Datum zusammengehalten.');let ex=make('p',panel);ex.className='amber';sel.onchange=()=>{ex.textContent='Vorschau     '+['Jena / 14.06.2024 / RAW','Martin / Jena / 14.06.2024 / RAW','Martin / RAW','Jena / Hochzeit / Feier'][sel.selectedIndex]};sel.onchange();action('Speichern',()=>{el('mode').selectedIndex=sel.selectedIndex;savePrefs();el('modal').close()})}
  if(i===3)targetSettings()
@@ -1620,20 +1621,33 @@ async function deletePhotos(){
  if(result.removed?.length)await refreshLibrary()
  notice(result.error||(result.removed?.length?result.removed.length+' in den Papierkorb verschoben':''))
 }
-async function rebuildPeople(){
+let faceQueue=[]
+function checkFaces(){
+ if(busy||el('modal').open)return
+ while(faceQueue.length){
+  const next=faceQueue[0]
+  if(isShown(next.index)&&!inOwn(next.index)&&photos[next.index].name===next.file){
+   markPerson(next.index,null,false,next);return
+  }
+  faceQueue.shift()
+ }
+ notice('Keine weiteren Gesichter unter 60 % zu prüfen.')
+}
+async function rebuildPeople(show=true){
  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
  busy=true;el('open').textContent='Stopp'
- const before=photos.map(p=>p.faces)
- photos.forEach(p=>p.faces=[]);await refreshLibrary()
+ faceQueue=[]
  try{
   const result=await api.rebuild()
-  if(result.error){photos.forEach((p,i)=>p.faces=before[i]);await refreshLibrary();return notice(result.error)}
+  if(result.error){notice(result.error);return false}
   for(const [i,data] of Object.entries(result.photos))if(photos[i])Object.assign(photos[i],data)
-  names=result.names;album=null;await refreshLibrary();notice('Personen neu erkannt')
+  names=result.names;album=null;await refreshLibrary()
+  faceQueue=(result.review||[]).map(r=>({...r,file:photos[r.index]?.name}))
+  if(show)setTimeout(checkFaces,0)
   return true
  }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
 }
-async function markPerson(index,batch=null,folders=false){
+async function markPerson(index,batch=null,folders=false,review=null){
  if(busy||!isShown(index))return notice('Bitte laufenden Vorgang abwarten.')
  const photo=photos[index]
  dialog(folders?'Ordner einer Person zuordnen':batch?'Auswahl einer Person zuordnen':'Person markieren')
@@ -1707,7 +1721,14 @@ async function markPerson(index,batch=null,folders=false){
   const left=Math.max(0,x/photo.w),top=Math.max(0,y/photo.h)
   return [left,top,Math.min(1-left,w/photo.w),Math.min(1-top,h/photo.h)]
  }
- if(frames.length===1){
+ if(review){
+  replace=review.replace;rect=region(...review.box);place(box,rect);box.hidden=false
+  el('title').textContent='Gesicht prüfen · '+faceQueue.length+' offen'
+  hint.textContent=photo.name+' · '+review.score+' % Ähnlichkeit zum besten bekannten Gesicht. Wähle eine Person oder gib einen neuen Namen ein.'
+  cancel.textContent='Später fortsetzen'
+  mb(buttons,'Überspringen',()=>{faceQueue.shift();el('modal').close();setTimeout(checkFaces,0)})
+  stage.style.pointerEvents='none'
+ }else if(frames.length===1){
   const [g,x,y,w,h]=frames[0]
   replace=g;rect=region(x,y,w,h);place(box,rect);box.hidden=false
   hint.textContent='Ein Gesicht ausgewählt. Namen wählen oder für eine weitere Person einen Rahmen ziehen.'
@@ -1715,7 +1736,7 @@ async function markPerson(index,batch=null,folders=false){
  function place(b,[x,y,w,h]){
   Object.assign(b.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'})
  }
- for(const [g,x,y,w,h,q,manual] of (batch?[]:photo.faces)){
+ for(const [g,x,y,w,h,q,manual] of (batch||review?[]:photo.faces)){
   if(!w||!h){
    make('button',panel,(names[g]||'Person '+(g+1))+' – Fotozuordnung entfernen').onclick=()=>submit(g)
    continue
@@ -1777,8 +1798,9 @@ async function markPerson(index,batch=null,folders=false){
    const r=await api.manual_person(index,chosen?.name||input.value,rect,remove,profile,replace,grant)
    if(r.error){msg.textContent=r.error;return}
    names=r.names;photo.faces=r.faces
+   if(review)faceQueue.shift()
    if(stage.isConnected)el('modal').close()
-   await refreshLibrary();draw();notice(remove!==null?'Markierung entfernt':isShown(index)?'Person zugeordnet':'Person zugeordnet · Foto ausgeblendet')
+   await refreshLibrary();draw();if(review){setTimeout(checkFaces,0);return}notice(remove!==null?'Markierung entfernt':isShown(index)?'Person zugeordnet':'Person zugeordnet · Foto ausgeblendet')
   }finally{working=false;save.disabled=!input.value.trim()}
  }
  suggest('')
@@ -1786,7 +1808,7 @@ async function markPerson(index,batch=null,folders=false){
  el('modal').addEventListener('close',cleanup)
  if(batch)return
  const src=await original(index)
- if(src&&stage.isConnected&&!rect&&!start)image.src=src
+ if(src&&stage.isConnected&&(review||!rect)&&!start)image.src=src
 }
 
 function assignLocation(indices,folder){

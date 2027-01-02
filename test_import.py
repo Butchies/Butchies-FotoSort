@@ -7,6 +7,40 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_learn_from_mark_and_review(self):
+        for i,c in enumerate(['red','blue','green']):self.photo(self.src/f'{i}.jpg',c)
+        self.start()
+        self.app.manual_person(0,'Anna',[.2,.2,.4,.4])
+        def scan(im):
+            yield dict(box=[18,20,36,40],vector=next(vectors),quality=5,good=True,usable=True)
+        desktop.Faces.return_value.scan.side_effect=scan
+        vectors=iter([unit(1),unit(.6,.8),unit(.59,0,.807403)])
+        first=self.app.rebuild()
+        self.assertEqual(first['photos'][0]['faces'][0][-1],'manual')
+        self.assertEqual(first['photos'][1]['faces'][0][0],0)
+        self.assertEqual([x['index'] for x in first['review']],[2])
+        self.assertEqual(first['photos'][2]['faces'],[])
+        self.app.manual_person(2,'Ben',[.2,.2,.4,.4])
+        vectors=iter([unit(1),unit(.6,.8),unit(.59,0,.807403)])
+        again=self.app.rebuild()
+        self.assertEqual(again['review'],[])
+        self.assertEqual(set(again['names'].values()),{'Anna','Ben'})
+        desktop.Faces.return_value.scan.side_effect=None
+        missed=self.app.rebuild()
+        self.assertEqual(missed['names'],again['names'])
+        self.assertEqual(missed['photos'][2]['faces'][0][-1],'manual')
+
+    def test_context_needs_face_and_day(self):
+        from learning import assess
+        ref=dict(photo=0,usable=True,vector=unit(1),manual=True,day='03.01.2026',look=[80]*6,label='a')
+        def check(vector,day):
+            candidate=dict(photo=1,usable=True,vector=vector,day=day,look=[80]*6,label='')
+            assess([ref,candidate],[],set())
+            return candidate
+        self.assertEqual(check(unit(.57,.82),ref['day'])['label'],'a')
+        self.assertIn('review',check(unit(.57,.82),'04.01.2026'))
+        self.assertIn('review',check(unit(.2,.98),ref['day']))
+
     def test_batch_person_only_selected(self):
         for i,c in enumerate(["red","blue","green"]):self.photo(self.src/f"{i}.jpg",c)
         self.start()
