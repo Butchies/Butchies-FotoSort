@@ -290,6 +290,7 @@ function isShown(i){
  const p=photos[i]
  if(ignored.has(i)||!p||p.deleted||p.pending)return false
  if(p.faces.some(f=>hidden.muted?.includes((names[f[0]]||'').trim().toLowerCase())))return false
+ if(p.stash&&p.stashFor?.some(n=>hidden.muted?.includes(n)||(!hidden.unlocked&&hidden.names.includes(n))))return false
  return hidden.unlocked||!p.faces.some(f=>hidden.names.includes((names[f[0]]||'').trim().toLowerCase()))
 }
 function setCity(i,name){if(photos[i]&&!photos[i].city)photos[i].city=name}
@@ -414,7 +415,7 @@ async function resyncData(){
    if(scanned.startsWith('Gestoppt'))return notice(scanned)
   }
  }finally{busy=false;loading=false;openButton();el('status').textContent=photos.length+' Fotos'}
- await refreshLibrary();notice(message);await locatePlaces()
+ await refreshLibrary();notice(message);await locatePlaces();await sortHidden()
  return true
 }
 async function aiPlaces(){
@@ -505,6 +506,7 @@ async function rescanAll(){
   if(!await resyncData())return
   if(!await rebuildPeople(false))return
   await aiPlaces()
+  await sortHidden()
   if(el('modal').open)el('modal').addEventListener('close',checkFaces,{once:true});else checkFaces()
  })
 }
@@ -733,6 +735,7 @@ async function peopleSettings(){
  const select=make('select',panel);for(const n of [2,3,4,6,10,20])make('option',select,n+' Fotos').value=n
  select.value=await api.min_photos()
  action('Neu sortieren (ohne neu zu scannen)',()=>{el('modal').close();regroupPeople(+select.value)})
+ await stashSettings()
 }
 async function refreshLibrary(){
  if(api.exclusions)ignored=new Set((await api.exclusions()).indices)
@@ -1698,12 +1701,12 @@ function askPassword(title,hint,done){
 function hidePerson(id){
  const name=(names[id]||'').trim()
  if(!name)return notice('Bitte der Person zuerst einen Namen geben.')
- askPassword(name+' ausblenden',hidden.set?'Passwort eingeben.':'Neues Passwort festlegen. Nicht vergessen, es lässt sich nicht wiederherstellen. Ausgeblendet wird nur im Programm, die Dateien auf dem NAS bleiben sichtbar.',async pw=>{
+ askPassword(name+' ausblenden',hidden.set?'Passwort eingeben.':'Neues Passwort festlegen. Nicht vergessen, es lässt sich nicht wiederherstellen. Danach können die Dateien in den Ordner für Ausgeblendete verschoben werden. Im Windows-Explorer schützt das Passwort nicht.',async pw=>{
   const result=await api.hide_person(name,pw);if(result.error)return result.error
-  album=null;await refreshLibrary()
+  album=null;await refreshLibrary();setTimeout(()=>sortHidden(),0)
  })
 }
-async function unhidePerson(id){const r=await api.unhide_person(names[id]);if(r.error)return notice(r.error);await refreshLibrary()}
+async function unhidePerson(id){const r=await api.unhide_person(names[id]);if(r.error)return notice(r.error);await refreshLibrary();await sortHidden(true)}
 function toggleHidden(){
  if(hidden.unlocked)return api.lock().then(()=>{album=null;return refreshLibrary()})
  askPassword('Ausgeblendete anzeigen','Passwort eingeben.',async pw=>{if(!await api.unlock(pw))return 'Falsches Passwort.';await refreshLibrary()})
@@ -1738,7 +1741,7 @@ async function rebuildPeople(show=true){
   for(const [i,data] of Object.entries(result.photos))if(photos[i])Object.assign(photos[i],data)
   names=result.names;album=null;await refreshLibrary()
   faceQueue=(result.review||[]).map(r=>({...r,file:photos[r.index]?.name}))
-  if(show)setTimeout(checkFaces,0)
+  if(show)setTimeout(()=>sortHidden().then(checkFaces),0)
   return true
  }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
 }
@@ -2411,12 +2414,37 @@ for(let dir of ['n','s','e','w','ne','nw','se','sw']){
  }
 }
 let setup=true,source='',dest='',section='Fotos',album=null,loading=false
+async function sortHidden(back=false){
+ if(!api.stash_info)return
+ const info=await api.stash_info()
+ if(!(back?info.back:info.pending))return
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ busy=true;el('open').textContent='Stopp'
+ try{
+  const result=await liveProgress('Ausgeblendete verschieben',()=>api.stash_hidden(back))
+  if(result.error)return notice(result.error)
+  for(const [i,data] of Object.entries(result.changed))if(photos[i])Object.assign(photos[i],data)
+  selected.clear();gridDirty=true
+  await refreshLibrary();notice(result.message)
+ }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
+}
+async function stashSettings(){
+ if(!api.stash_info)return
+ const box=make('div',panel),info=await api.stash_info()
+ make('b',box,'Ordner für ausgeblendete Personen')
+ const path=make('p',box,info.base||'Noch kein Fotoordner eingerichtet.')
+ const add=(label,fn)=>{const b=make('button',box,label);b.className='gold';b.onclick=fn}
+ add('Ordner wählen …',async()=>{const r=await api.choose_stash();if(r.error)return notice(r.error);if(r.base)path.textContent=r.base})
+ add('Ausgeblendete jetzt verschieben',()=>{el('modal').close();sortHidden().then(()=>{})})
+ if(info.back)add('Eingeblendete zurücklegen',()=>{el('modal').close();sortHidden(true)})
+}
 async function mutePerson(id,enabled=true){
  const r=await api.mute_person(+id,enabled)
  if(r.error)return notice(r.error)
  names=r.names;album=null;selected.clear()
  await refreshLibrary()
  notice(enabled?'Person und gemeinsame Fotos ausgeblendet. Erkennung bleibt aktiv.':'Wieder eingeblendet')
+ await sortHidden(!enabled)
 }
 async function sonyPanel(area){
  const sony=make('details',area)
@@ -2804,6 +2832,7 @@ async function start(){
   try{if(prefs.nasImport){el('open').textContent='Stopp';await runNas(true);openButton()}else await restoreRows()}finally{busy=false;loading=false;await refreshLibrary();el('status').textContent=photos.length+' Fotos'}
  }
  document.body.dataset.ready='yes'
+ if(prefs.source)await sortHidden()
  if(api.update_ready)setInterval(checkRestart,1500)
  if(prefs.source&&prefs.nasImport?.locations!==false&&photos.length>(importedFrom??Infinity))afterScan(importedFrom)
 }

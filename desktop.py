@@ -4,7 +4,7 @@ import os, sys, io, base64, json, threading, subprocess, hashlib
 import videomedia
 import rotation
 import connections
-import nasimport
+import nasimport,stash
 from nasimport import linked
 import rawpy
 import pillow_heif
@@ -1297,6 +1297,101 @@ class Studio:
             db.execute("INSERT OR REPLACE INTO state VALUES ('hidden',?)",(json.dumps(data),))
         return {}
 
+    def _stash_context(self,db):
+        roots=[self._root]
+        nas=self._state(db,'nasImport',{}) or {}
+        if nas.get('dest'):
+            roots.append(Path(nas['dest']))
+        saved=self._state(db,'stashBase','')
+        root=self._root or (roots[-1] if len(roots)>1 else None)
+        base=Path(saved) if saved else stash.default_base(root) if root else None
+        private=set(self._state(db,'muted',[])+self._hidden(db)['names'])
+        rows=[(i,Path(p),json.loads(raw)) for i,p,raw in db.execute('SELECT id,path,data FROM photos ORDER BY id')]
+        return base,roots,private,rows,self._state(db,'names',{})
+
+    def stash_info(self):
+        with self._db() as db:
+            base,roots,private,rows,names=self._stash_context(db)
+        if not base:
+            return dict(base='',pending=0,back=0)
+        return dict(base=str(base),pending=len(stash.plan(rows,names,private,base,roots)),
+                    back=len(stash.plan(rows,names,private,base,roots,True)))
+
+    def choose_stash(self):
+        """Grundordner für ausgeblendete Personen wählen; Unterordner entstehen selbst."""
+        value=self.choose_folder()
+        if not value:
+            return dict(cancelled=True)
+        try:
+            base=checked_folder(value,'Ordner für Ausgeblendete')
+        except ValueError as exc:
+            return dict(error=str(exc))
+        if self._root and (base==self._root or self._root.is_relative_to(base)):
+            return dict(error='Bitte einen eigenen Unterordner oder einen anderen Ordner wählen, nicht den Fotoordner selbst.')
+        with self._db() as db:
+            self._set_state(db,'stashBase',str(base))
+        return dict(base=str(base))
+
+    def stash_hidden(self,back=False):
+        """Dateien ausgeblendeter Personen verschieben, mit back=True zurücklegen."""
+        if not self._locating.acquire(False):
+            return dict(error='Bitte Ortsabgleich abwarten.')
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            self._stop.clear()
+            with self._db() as db:
+                base,roots,private,rows,names=self._stash_context(db)
+                todo=stash.plan(rows,names,private,base,roots,back) if base else []
+            if not todo:
+                return dict(changed={},message='Keine Dateien zu verschieben.')
+            text=(f'{len(todo)} Datei(en) an den ursprünglichen Ort zurücklegen?' if back else
+                  f'{len(todo)} Datei(en) ausgeblendeter Personen verschieben nach\n{base}\n\n'
+                  'Auch Gruppenbilder. Darunter je Person ein Ordner mit der bisherigen Ordnerstruktur.\n'
+                  'Im Windows-Explorer bleiben sie sichtbar. Anderer Zielordner: Einstellungen → Personen.')
+            if not window.create_confirmation_dialog(NAME,text):
+                return dict(changed={},cancelled=True,message='Nichts verschoben.')
+            items={i:item for i,_,item in rows}
+            changed,failed={},[]
+            with self._db() as db:
+                tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                for number,(idx,source,target,owners) in enumerate(todo):
+                    if self._stop.is_set():
+                        break
+                    self._report('Ausgeblendete verschieben',number,len(todo),source.name)
+                    if idx>=len(self._files) or self._files[idx][0]!=source:
+                        failed.append(source.name+': Fotothek geändert')
+                        continue
+                    try:
+                        target=stash.move(source,target,self._stop)
+                    except (OSError,ValueError) as exc:
+                        failed.append(f'{source.name}: {exc}')
+                        continue
+                    item=items[idx]
+                    if back:
+                        item.pop('stash',None)
+                        item.pop('stashFor',None)
+                    else:
+                        item.update(stash=str(source),stashFor=owners)
+                    item.update(name=target.name,folder=target.parent.name)
+                    db.execute('UPDATE photos SET path=?,data=? WHERE id=?',(str(target),json.dumps(item),idx))
+                    for table in {'hashes','intake'}&tables:
+                        db.execute(f'DELETE FROM {table} WHERE path=?',(str(target),))
+                        db.execute(f'UPDATE {table} SET path=? WHERE path=?',(str(target),str(source)))
+                    # sofort sichern: nach Abbruch stimmt der Katalog
+                    db.commit()
+                    self._files[idx]=(target,self._files[idx][1])
+                    changed[idx]=dict(name=item['name'],folder=item['folder'],stash=item.get('stash',''),
+                                      stashFor=item.get('stashFor',[]))
+            message=f'{len(changed)} Datei(en) verschoben.'
+            if failed:
+                message+=f' {len(failed)} nicht: '+failed[0]
+            return dict(changed=changed,message=message)
+        finally:
+            self._busy.release()
+            self._locating.release()
+
     def trash(self,indices):
         """Fotos auf dem NAS in den Papierkorb-Ordner neben dem Original verschieben."""
         if not self._busy.acquire(False):
@@ -1675,6 +1770,11 @@ class Studio:
                         hidden['names']=sorted((set(hidden['names'])-{old})|{new})
                         self._set_state(db,'hidden',hidden)
                     db.execute('UPDATE muted_faces SET label=? WHERE label=?',(new,old))
+                    for idx,raw in db.execute('SELECT id,data FROM photos').fetchall():
+                        item=json.loads(raw)
+                        if old in item.get('stashFor',[]):
+                            item['stashFor']=[new if n==old else n for n in item['stashFor']]
+                            db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),idx))
                 names[key]=name
                 self._set_state(db,'names',names)
                 return dict(names=names)
@@ -1926,6 +2026,9 @@ class Studio:
         known={p for p,_ in self._files}
         with self._db() as db:
             excluded={Path(x) for x in self._state(db,'excludedFolders',[])}
+            hidden_base=self._state(db,'stashBase','')
+            if hidden_base:
+                excluded.add(Path(hidden_base))
             if self._state(db,'muted',[]) or self._hidden(db)['names']:
                 recognize=True
         ai=None
@@ -2056,7 +2159,7 @@ class Studio:
                         continue
                     src=Path(path)
                     item=json.loads(raw)
-                    if (any(src.is_relative_to(x) for x in excluded) or item.get('deleted') or not src.is_relative_to(root) or archived_path(src)
+                    if (any(src.is_relative_to(x) for x in excluded) or item.get('deleted') or item.get('stash') or not src.is_relative_to(root) or archived_path(src)
                             or any(names.get(str(f[0]),'').strip().lower() in private for f in item['faces'])):
                         continue
                     if i>=len(self._files) or self._files[i][0]!=src:

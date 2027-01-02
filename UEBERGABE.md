@@ -37,3 +37,8 @@ Alte Tabellen `face_refs` und `face_samples` werden nicht mehr benutzt.
 - Push auf `main` mit neuer Versionsnummer (`updates.py`, `setup.iss`, `README.md`) erzeugt ein Release, das der Auto-Updater installiert. Für FotoSort sind automatische Veröffentlichungen nach bestandenen Tests ausdrücklich freigegeben.
 - Keine privaten Fotos, Gesichtsdaten oder Zugangsdaten einchecken.
 - Der Nutzer schreibt Deutsch und möchte kurze Antworten; Kosten und Voraussetzungen vorab nennen.
+
+## 0.14.0 (02.01.2027, Claude)
+
+Ausgeblendete Personen: `stash.py` (Planung und Verschieben), `Studio.stash_info/choose_stash/stash_hidden` in desktop.py, `sortHidden`/`stashSettings` in studio.html, Test `test_stash.py`. Im Katalog bleiben die Fotos; `item['stash']` ist der alte Pfad, `item['stashFor']` die Namen. Noch nicht mit dem echten NAS getestet.
+Die Versionen 0.9.0 bis 0.13.18 stehen in der README und in der Git-Historie.

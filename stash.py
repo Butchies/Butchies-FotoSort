@@ -1,0 +1,91 @@
+"""Dateien ausgeblendeter Personen in einen eigenen Ordner verschieben.
+
+Aufbau: <Grundordner>/<Name>/<ursprünglicher Unterordner>/<Datei>
+Verschoben wird nur, nie überschrieben. Der alte Pfad bleibt im Katalog (item['stash']).
+"""
+import json
+import os
+import re
+from pathlib import Path
+
+import nasimport
+from fotosort import TRASH
+
+
+def labels(names, item):
+    return {names.get(str(f[0]), '').strip().lower() for f in item.get('faces', [])} - {''}
+
+
+def folder_name(name):
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip().rstrip('. ') or 'Person'
+    if re.fullmatch(r'(?i)(CON|PRN|AUX|NUL|COM\d|LPT\d)(\..*)?', name):
+        name = '_' + name
+    return name
+
+
+def default_base(root):
+    """Wie beim bisherigen „Auswahl ausblenden“: Alte Erinnerungen/Ausgeblendet/Personen."""
+    root = root if root.name.casefold() == 'alte erinnerungen' else root/'Alte Erinnerungen'
+    return root/'Ausgeblendet'/'Personen'
+
+
+def relative(path, roots):
+    for root in roots:
+        if root and path.is_relative_to(root):
+            return path.relative_to(root)
+    return Path(path.parent.name)/path.name
+
+
+def free(path, taken):
+    out, number = path, 1
+    while out in taken or os.path.lexists(out):
+        number += 1
+        out = path.with_name(f'{path.stem} ({number}){path.suffix}')
+    return out
+
+
+def plan(rows, names, private, base, roots, back=False):
+    """[(id, Quelle, Ziel, Namen)]. rows: (id, Pfad, item)."""
+    result, taken = [], set()
+    for idx, path, item in rows:
+        if item.get('deleted') or TRASH.casefold() in (p.casefold() for p in path.parts):
+            continue
+        hidden = sorted(labels(names, item) & private)
+        if back:
+            if not item.get('stash') or hidden or private & set(item.get('stashFor', [])):
+                continue
+            target, owners = Path(item['stash']), []
+        else:
+            if not hidden or item.get('stash') or path.is_relative_to(base) or nasimport.excluded(path):
+                continue
+            name = next(v.strip() for v in names.values() if v.strip().lower() == hidden[0])
+            source = Path(item['sourceRoot']) if item.get('sourceRoot') else None
+            target = base/folder_name(name)/relative(path, [source, *roots])
+            owners = hidden
+        target = free(target, taken)
+        taken.add(target)
+        result.append((idx, path, target, owners))
+    return result
+
+
+def move(source, target, stop):
+    """Umbenennen; auf ein anderes Laufwerk: kopieren, Prüfsumme vergleichen, dann entfernen."""
+    if nasimport.linked(source) or not source.is_file():
+        raise OSError('Datei fehlt: ' + str(source))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(target):
+        raise FileExistsError(str(target))
+    try:
+        source.rename(target)
+        return target
+    except OSError as exc:
+        if getattr(exc, 'winerror', None) != 17 and exc.errno != 18:   # anderes Laufwerk
+            raise
+    stamp = nasimport.fingerprint(source)
+    with source.open('rb') as stream:
+        sha = nasimport.digest(stream, stop)
+    copy = nasimport.publish(source, target, sha, stop)
+    nasimport.finish(source, copy, stamp, sha, stop, lambda *_: None)
+    if source.exists():
+        raise OSError('Original nicht entfernt, Kopie liegt in ' + str(copy))
+    return copy

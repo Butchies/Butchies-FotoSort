@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.18 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.14.0 · Zielversion 1.0.0
+
+## 0.14.0 · Ausgeblendete Personen in eigenen Ordner
+Beim Ausblenden einer Person bietet FotoSort an, alle ihre Dateien (auch Gruppenbilder) zu verschieben: Grundordner/Name/bisherige Ordnerstruktur. Grundordner unter Einstellungen → Personen wählbar, Vorgabe Alte Erinnerungen/Ausgeblendet/Personen. Bereits ausgeblendete Personen werden beim Start angeboten. Nichts wird überschrieben; nach dem Wiedereinblenden lassen sich die Dateien zurücklegen. Das Passwort schützt die Dateien im Explorer nicht.
 
 ## 0.13.18 · FotoSort unterwegs 1.1
 Android und NAS mit getrenntem Handy-Backup und Galerie-Eingang. Optionales Mailkonto für unterwegs, Passwortwechsel, Zurücksetzen und Fingerabdruck. Home bleibt lokal ohne Login. Unter Einstellungen → Verbindungen → Unterwegs stehen Kontodaten und Mailanforderung. [Einrichtung und Grenzen](FERNZUGRIFF.md).
