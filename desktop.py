@@ -9,7 +9,7 @@ import rawpy
 import pillow_heif
 import updates, frame, places, time, exifgps, struct, offline
 from cluster import group_faces
-from learning import appearance,assess
+from learning import appearance,intensive
 from shares import server_only, list_shares
 pillow_heif.register_heif_opener()
 BASE=Path(__file__).resolve().parent
@@ -953,7 +953,7 @@ class Studio:
             db.execute('INSERT INTO faces VALUES (?,?,?,?,?,?,?)',(idx,json.dumps(scaled),vector,q,good,usable,crop))
         item.update(w=im.width,h=im.height,analyzed=True,looks=looks)
 
-    def _regroup(self,db,review=False):
+    def _regroup(self,db,review=False,ai=None):
         """Alle gespeicherten Gesichter gemeinsam zu Personen sortieren."""
         names={int(k):v for k,v in self._state(db,'names',{}).items() if v.strip()}
         rows={i:json.loads(d) for i,d in db.execute('SELECT id,data FROM photos ORDER BY id')}
@@ -988,8 +988,12 @@ class Studio:
             faces.append(dict(photo=-len(faces)-1,label=label,vector=np.frombuffer(vector,dtype='<f4'),
                               good=True,usable=True,crop='',quality=0))
         private=set(self._state(db,'muted',[])+self._hidden(db)['names']+self._state(db,'own',[]))
-        assess(faces,ignored,private)
         persons=group_faces(faces,ignored,self._state(db,'min_photos',4))
+        if review:
+            def progress(i,total):
+                if self._stop.is_set():raise InterruptedError('Intensivsuche angehalten.')
+                window.evaluate_js(f"el('status').textContent='3/3 Intensivsuche · {i+1} von {total} offenen Gesichtern'")
+            intensive(faces,persons,ignored,private,ai,progress)
         queue=[]
         named={}
         for gid in sorted(names):
@@ -1022,8 +1026,6 @@ class Studio:
             for i in person:
                 face=faces[i]
                 if face['photo']<0 or face.get('manual'):
-                    continue
-                if label and label not in private and 'review' in face:
                     continue
                 assigned[face['photo']].append([gid,*face['box'],face['quality']])
             best=max((faces[i] for i in person if faces[i]['crop'] and not (label and 'review' in faces[i])),default=None,
@@ -1136,7 +1138,7 @@ class Studio:
                 if item.get('run')==run:
                     continue
                 if number%10==0:
-                    window.evaluate_js(f"el('status').textContent='1/2 Gesichter suchen {number+1} / {len(rows)}'")
+                    window.evaluate_js(f"el('status').textContent='1/3 Gesichter suchen {number+1} / {len(rows)}'")
                 try:
                     im=preview(path)
                     with self._db() as db:
@@ -1147,9 +1149,10 @@ class Studio:
                     errors+=1
                     if errors>max(20,len(rows)//10):
                         return dict(error='Zu viele Fotos nicht lesbar. NAS erreichbar?')
-            window.evaluate_js("el('status').textContent='2/2 Personen einsortieren …'")
+            window.evaluate_js("el('status').textContent='2/3 Personen einsortieren …'")
             with self._db() as db:
-                result=self._regroup(db,review=True)
+                try:result=self._regroup(db,review=True,ai=ai)
+                except InterruptedError as exc:return dict(error=str(exc))
                 result['review']=[r for r in result['review'] if r['index'] not in blocked]
                 self._set_state(db,'run',None)
             return result

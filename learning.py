@@ -27,6 +27,10 @@ def assess(faces,ignored,private):
         scores={}
         if refs:
             similarities=vectors@f['vector']
+            if 'alternate' in f:
+                # A second view may strengthen a plausible match, never replace it.
+                alt=vectors@f['alternate']
+                similarities=np.where(similarities>=.38,np.maximum(similarities,(similarities+alt)*.5),similarities)
             # Only inspect candidates close enough to affect the winner or margin.
             similarities[[i for i in by_photo.get(f['photo'],())]]=-1
             floor=max(0.,float(similarities.max())-.12)
@@ -53,3 +57,40 @@ def assess(faces,ignored,private):
         if pair not in taken:
             f['label']=pair[1]
             taken.add(pair)
+
+def intensive(faces,persons,ignored,private,ai=None,progress=None):
+    """Match only leftovers against individual members of fixed first-pass groups."""
+    from PIL import Image,ImageOps
+    from io import BytesIO
+    import base64
+    assigned=set()
+    labels={}
+    working=[dict(f) for f in faces]
+    for n,group in enumerate(persons):
+        label=next((faces[i]['label'] for i in group if faces[i]['label']),('group',n))
+        labels[label]=group
+        assigned.update(group)
+        for i in group:working[i]['label']=label
+    pending=[i for i,f in enumerate(working) if i not in assigned and f['usable'] and f['photo']>=0]
+    if not pending:return
+    for pos,i in enumerate(pending):
+        if progress and pos%10==0:progress(pos,len(pending))
+        f=working[i]
+        if not ai or not labels or not f.get('crop'):continue
+        try:
+            with Image.open(BytesIO(base64.b64decode(f['crop'].split(',',1)[1]))) as im:
+                crop=ImageOps.autocontrast(im.convert('RGB'),cutoff=1)
+                # Only a single centrally framed detection is a safe second view.
+                candidates=list(ai.scan(crop))
+                if len(candidates)!=1:continue
+                other=candidates[0]
+                x,y,w,h=other['box']
+                if other['usable'] and min(w,h)>=70 and abs(x+w/2-128)<55 and abs(y+h/2-128)<55:
+                    f['alternate']=other['vector']
+        except (ValueError,OSError,IndexError,RuntimeError):
+            continue
+    assess(working,ignored,private)
+    for i in pending:
+        f=working[i]
+        if f['label'] in labels:labels[f['label']].append(i)
+        elif 'review' in f:faces[i]['review']=f['review']

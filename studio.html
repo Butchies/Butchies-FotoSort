@@ -404,7 +404,7 @@ function personProperties(id){
 async function rescanAll(){
  if(busy)return notice('Bitte laufenden Vorgang abwarten.')
  dialog('Alles neu einscannen')
- make('p',panel,'Manuelle Markierungen, Profilbilder und Namen bleiben erhalten. Unklare Gesichter unter 60 % Ähnlichkeit kannst du danach prüfen. Datum und GPS werden neu aus den Dateien gelesen, neue Fotos gesucht und am Ende Orte für Fotos ohne GPS vorgeschlagen. Bei vielen Fotos dauert das lange.')
+ make('p',panel,'Manuelle Markierungen, Profilbilder und Namen bleiben erhalten. Nur noch offene Gesichter werden anschließend intensiv verglichen. Unter 60 % kannst du sie selbst zuordnen. Datum und GPS werden neu aus den Dateien gelesen, neue Fotos gesucht und am Ende Orte für Fotos ohne GPS vorgeschlagen. Bei vielen Fotos dauert das lange.')
  action('Jetzt starten',async()=>{
   el('modal').close()
   if(!await resyncData())return
@@ -1724,7 +1724,7 @@ async function markPerson(index,batch=null,folders=false,review=null){
  if(review){
   replace=review.replace;rect=region(...review.box);place(box,rect);box.hidden=false
   el('title').textContent='Gesicht prüfen · '+faceQueue.length+' offen'
-  hint.textContent=photo.name+' · '+review.score+' % Ähnlichkeit zum besten bekannten Gesicht. Wähle eine Person oder gib einen neuen Namen ein.'
+  hint.textContent=photo.name+' · '+review.score+' % Ähnlichkeit nach der Intensivsuche. Wähle eine Person oder gib einen neuen Namen ein.'
   cancel.textContent='Später fortsetzen'
   mb(buttons,'Überspringen',()=>{faceQueue.shift();el('modal').close();setTimeout(checkFaces,0)})
   stage.style.pointerEvents='none'

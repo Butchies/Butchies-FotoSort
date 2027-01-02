@@ -12,16 +12,17 @@ class ImportTests(unittest.TestCase):
         self.start()
         self.app.manual_person(0,'Anna',[.2,.2,.4,.4])
         def scan(im):
+            if im.width==256:return
             yield dict(box=[18,20,36,40],vector=next(vectors),quality=5,good=True,usable=True)
         desktop.Faces.return_value.scan.side_effect=scan
-        vectors=iter([unit(1),unit(.6,.8),unit(.59,0,.807403)])
+        vectors=iter([unit(1),unit(.6,.8),unit(.1,0,.995)])
         first=self.app.rebuild()
         self.assertEqual(first['photos'][0]['faces'][0][-1],'manual')
         self.assertEqual(first['photos'][1]['faces'][0][0],0)
         self.assertEqual([x['index'] for x in first['review']],[2])
         self.assertEqual(first['photos'][2]['faces'],[])
         self.app.manual_person(2,'Ben',[.2,.2,.4,.4])
-        vectors=iter([unit(1),unit(.6,.8),unit(.59,0,.807403)])
+        vectors=iter([unit(1),unit(.6,.8),unit(.1,0,.995)])
         again=self.app.rebuild()
         self.assertEqual(again['review'],[])
         self.assertEqual(set(again['names'].values()),{'Anna','Ben'})
@@ -29,6 +30,18 @@ class ImportTests(unittest.TestCase):
         missed=self.app.rebuild()
         self.assertEqual(missed['names'],again['names'])
         self.assertEqual(missed['photos'][2]['faces'][0][-1],'manual')
+
+    def test_second_pass_only(self):
+        from learning import intensive
+        def face(i,v,label=''):
+            return dict(photo=i,usable=True,good=True,label=label,vector=v)
+        faces=[face(0,unit(1),'Anna'),face(1,unit(.4,.9165)),face(2,unit(.59,0,.807403)),face(3,unit(.60,0,0,.8))]
+        groups=[[0,1]]
+        intensive(faces,groups,[],set())
+        self.assertEqual(groups,[[0,1,3]])
+        self.assertNotIn('review',faces[1])
+        self.assertEqual(faces[2]['review'],59)
+        self.assertNotIn('review',faces[3])
 
     def test_context_needs_face_and_day(self):
         from learning import assess
