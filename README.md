@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.15 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.16 · Zielversion 1.0.0
+
+## 0.13.16 · Fotos dauerhaft drehen
+Rechtsklick auf ein Foto oder eine Auswahl → 90° nach rechts oder links drehen. Auch direkt auf dem Bild einer Erinnerung. Bei JPEG ändert FotoSort die EXIF-Ausrichtung in der Originaldatei ohne erneute Bildkompression. Für andere Bildformate wird die Drehung lokal im Katalog gespeichert. Gesichtsfelder und Vorschaubilder drehen mit. Einstellungen → Darstellung → Ausrichtung der Hochkantbilder prüfen zeigt mögliche Korrekturen bei seitlichem blauem Himmel. Nur angehakte Vorschläge werden übernommen.
 
 ## 0.13.15 · Intensivsuche nur für offene Gesichter
 Die normale Gruppierung läuft zuerst unverändert. Erst beim manuellen Personenscan werden anschließend übrig gebliebene auswertbare Gesichter einzeln mit bekannten Gruppen verglichen, einschließlich einer zweiten kontrastangepassten Ansicht, wenn möglich. Die 60-Prozent-Grenze gilt ausschließlich für diesen zweiten Durchgang. Unterhalb davon erscheint die Prüfung, ab 60 Prozent wird nur bei genügend Abstand zum zweitbesten Profil und ohne Konflikt zugeordnet. Gleichstände bleiben offen.

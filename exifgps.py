@@ -92,6 +92,10 @@ def write_gps(path, lat, lon):
     path = Path(path)
     before = path.stat()
     new = with_gps(path.read_bytes(), lat, lon)
+    replace_checked(path,before,new)
+
+
+def replace_checked(path,before,new):
     stream = tempfile.NamedTemporaryFile(dir=path.parent, prefix='.fotosort-', delete=False)
     temp = Path(stream.name)
     try:

@@ -1993,6 +1993,53 @@ async function assignVideo(i){
 function playClip(i){
  if(isShown(i)&&photos[i].video)api.play_video(i).then(notice)
 }
+async function turnPhotos(changes){
+ if(busy)return notice('Bitte laufenden Vorgang abwarten.')
+ busy=true
+ const top=grid.scrollTop
+ try{
+  el('status').textContent='Bilder drehen …'
+  const result=await api.rotate_photos(changes)
+  if(result.error)return notice(result.error)
+  const ids=Object.keys(result.changed)
+  for(const id of ids){
+   const old=photos[id]
+   if(originals.has(old)){bytesCached-=originals.get(old).length;originals.delete(old)}
+   for(const review of faceQueue)if(review.index===+id){
+    const [x,y,w,h]=review.box
+    review.box=changes[id]===1?[old.h-y-h,x,h,w]:[y,old.w-x-w,h,w]
+   }
+   photos[id]={...old,...result.changed[id]}
+   if(displayed===old){displayed=null;pic.removeAttribute('src');fitWindow()}
+  }
+  gridDirty=true
+  if(galleryOn){renderGrid();grid.scrollTop=top}
+  else {syncFilm();if(current>=0)await select(current,{keep:true})}
+  notice(ids.length+' gedreht'+(result.message?' · '+result.message:''))
+ }finally{busy=false;el('status').textContent=photos.length+' Medien'}
+}
+async function checkOrientation(){
+ if(busy)return
+ busy=true
+ try{
+  const ids=photos.flatMap((p,i)=>isShown(i)&&!inOwn(i)&&!p.video&&p.h>p.w&&!p.orientationFixed?[i]:[])
+  const r=await api.rotate_photos(Object.fromEntries(ids.map(i=>[i,1])),true)
+  if(r.error)return notice(r.error)
+  dialog('Ausrichtung prüfen')
+  make('p',panel,'Möglicher seitlicher Himmel. Die Vorschau zeigt die vorgeschlagene Drehung. Nur angehakte Bilder werden geändert. JPEG direkt in der Datei, andere Formate in FotoSort.')
+  const selected={}
+  const run=action('Auswahl drehen',()=>{el('modal').close();turnPhotos(selected)})
+  run.disabled=true
+  if(!Object.keys(r.hints).length)make('p',panel,'Keine eindeutigen Vorschläge. Einzelne Bilder kannst du per Rechtsklick drehen.')
+  for(const [id,direction] of Object.entries(r.hints)){
+   const row=make('label',panel),cb=make('input',row),img=make('img',row)
+   cb.type='checkbox';img.src=photos[id].thumb;img.loading='lazy'
+   img.style.cssText='width:125px;height:125px;object-fit:contain;transform:rotate('+direction*90+'deg)'
+   make('span',row,photos[id].name)
+   cb.onchange=()=>{if(cb.checked)selected[id]=direction;else delete selected[id];run.disabled=!Object.keys(selected).length}
+  }
+ }finally{busy=false}
+}
 function showMenu(e){
  if(section==='Musik')return
  if(setup||el('modal').open||e.target.closest('input,select'))return
@@ -2061,7 +2108,14 @@ function showMenu(e){
   if(section==='Ordner')item('Ordner umbenennen …','',()=>renameEntry(markedIndex,true))
   item('GPS für Auswahl · Google Maps …','',()=>mapGps([...selected]))
   if(section==='Ordner')item('Ordner ausblenden …','',()=>hideEvent(album,markedIndex))
-  if(!photos[markedIndex].video)item('Foto bearbeiten …','',()=>photoEditor(markedIndex))
+  if(!photos[markedIndex].video){
+   const ids=(explicitSelection&&selected.has(markedIndex)?[...selected]:[markedIndex]).filter(i=>isShown(i)&&!photos[i].video)
+   for(const [text,step] of [['↻ 90° nach rechts drehen',1],['↺ 90° nach links drehen',-1]]){
+    item(text,ids.length>1?ids.length+' Fotos':'',()=>turnPhotos(Object.fromEntries(ids.map(i=>[i,step]))))
+    menu.lastChild.title='JPEG dauerhaft in der Datei, andere Formate in FotoSort'
+   }
+   item('Foto bearbeiten …','',()=>photoEditor(markedIndex))
+  }
   const picked=explicitSelection&&selected.has(markedIndex)?[...selected].filter(isShown):[]
   item('Person markieren',picked.length>1?picked.length+' Dateien':'',()=>markPerson(markedIndex,picked.length>1?picked:null))
   item('Ort zuordnen','',()=>assignLocation([markedIndex]))
@@ -2180,6 +2234,7 @@ function front(){
    if(id===2&&g.cover)img.src=g.cover
    else startImage(img,g.i)
    if(id===0){
+    b.dataset.i=g.i
     const p=photos[g.i]
     if(p.w&&p.h)b.style.setProperty('--ratio',p.w/p.h)
    }
@@ -2195,6 +2250,7 @@ function front(){
 }
 
 function appearance(){
+ action('Ausrichtung der Hochkantbilder prüfen …',checkOrientation)
  homeOptions()
  let label=make('b',panel)
  const slider=make('input',panel)

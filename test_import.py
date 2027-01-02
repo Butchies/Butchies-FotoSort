@@ -7,6 +7,24 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_turn_files(self):
+        import io,base64
+        self.photo(self.src/'a.jpg')
+        self.photo(self.src/'b.png','blue')
+        self.start()
+        self.app.manual_person(0,'Test',[.1,.2,.3,.4])
+        result=self.app.rotate_photos({'0':1,'1':-1})
+        self.assertEqual(len(result['changed']),2,result.get('message'))
+        self.assertEqual(result['changed']['0']['w'],100)
+        self.assertEqual(result['changed']['0']['faces'][0][3:5],[40,27])
+        again=desktop.Studio()
+        again.init()
+        again.restore_library()
+        for i in [0,1]:
+            with Image.open(io.BytesIO(base64.b64decode(again.home_photo(i).split(',')[1]))) as im:
+                self.assertEqual(desktop.ImageOps.exif_transpose(im).size,(100,90))
+        self.assertEqual(again.rebuild()['photos'][0]['w'],100)
+
     def test_learn_from_mark_and_review(self):
         for i,c in enumerate(['red','blue','green']):self.photo(self.src/f'{i}.jpg',c)
         self.start()

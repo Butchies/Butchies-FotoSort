@@ -2,6 +2,7 @@ from contextlib import contextmanager, closing
 from fotosort import *
 import os, sys, io, base64, json, threading, subprocess, hashlib
 import videomedia
+import rotation
 import connections
 import nasimport
 from nasimport import linked
@@ -781,7 +782,7 @@ class Studio:
                 self._report(text)
                 window.evaluate_js("el('status').textContent="+json.dumps(text))
             def load(path,item):
-                image=preview(path)
+                image=rotation.turned(preview(path),item.get('turns',0))
                 return image,offline.features(image,[f[1:5] for f in item['faces']],item['w'])
             buildings=offline.Buildings()
             times={}
@@ -1140,7 +1141,7 @@ class Studio:
                 if number%10==0:
                     window.evaluate_js(f"el('status').textContent='1/3 Gesichter suchen {number+1} / {len(rows)}'")
                 try:
-                    im=preview(path)
+                    im=rotation.turned(preview(path),item.get('turns',0))
                     with self._db() as db:
                         self._analyze(db,ai,idx,item,im)
                         item['run']=run
@@ -2187,6 +2188,7 @@ class Studio:
                         im=oriented.convert('RGB')
             else:
                 im=preview(path)
+            im=rotation.turned(im,data.get('turns',0))
             before=jpg(im) if not save else ''
             faces=0
             if auto:
@@ -2240,6 +2242,44 @@ class Studio:
         finally:
             self._busy.release()
 
+    def rotate_photos(self,changes,suggest=False):
+        if not self._busy.acquire(False):return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            changed={}
+            hints={}
+            errors=[]
+            with self._db() as db:
+                names=self._state(db,'names',{})
+                blocked=set(self._state(db,'muted',[])+([] if self._unlocked else self._hidden(db)['names']))
+                for k,step in changes.items():
+                    try:
+                        i=int(k)
+                        if not 0<=i<len(self._files) or step not in (-1,1,2):raise ValueError('Auswahl ungültig')
+                        row=db.execute('SELECT path,data FROM photos WHERE id=?',(i,)).fetchone()
+                        path=self._files[i][0]
+                        if not row or Path(row[0])!=path:raise ValueError('Auswahl geändert')
+                        data=json.loads(row[1])
+                        if data.get('deleted') or data.get('video') or data.get('pending') or any(names.get(str(f[0]),'').strip().lower() in blocked for f in data['faces']):continue
+                        if suggest:
+                            if data.get('orientationFixed') or data['h']<=data['w'] or not data.get('thumb'):continue
+                            with Image.open(io.BytesIO(base64.b64decode(data['thumb'].split(',')[1]))) as thumb:
+                                direction=rotation.sky_hint(thumb)
+                            if direction:hints[k]=direction
+                            continue
+                        if linked(path):raise ValueError('Verknüpfung übersprungen')
+                        with db:
+                            result=rotation.rotate(db,i,path,data,step,preview,jpg,face_cover)
+                        changed[k]=result
+                    except Exception as exc:
+                        errors.append(str(exc))
+            return dict(changed=changed,hints=hints,message=(str(len(errors))+' Fehler · '+errors[0] if errors else ''))
+        finally:self._busy.release()
+
+    def _turned(self,index,im):
+        with self._db() as db:
+            row=db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()
+        return rotation.turned(im,json.loads(row[0]).get('turns',0)) if row else im
+
     def home_photo(self,index):
         """Startseite ohne die Größenbegrenzung der Scan- und Filmstreifenbilder."""
         try:
@@ -2249,7 +2289,12 @@ class Studio:
             ext=path.suffix.lower()
             if ext in VIDEOS:
                 return jpg(preview(path))
-            if ext in ('.jpg','.jpeg','.png'):
+            turns=0
+            if ext not in ('.jpg','.jpeg'):
+                with self._db() as db:
+                    row=db.execute('SELECT data FROM photos WHERE id=?',(index,)).fetchone()
+                if row:turns=json.loads(row[0]).get('turns',0)
+            if not turns and ext in ('.jpg','.jpeg','.png'):
                 mime='png' if ext=='.png' else 'jpeg'
                 data=path.read_bytes()
             else:
@@ -2261,7 +2306,7 @@ class Studio:
                     with Image.open(path) as src:
                         image=ImageOps.exif_transpose(src).convert('RGB')
                 stream=io.BytesIO()
-                image.save(stream,'PNG',compress_level=1)
+                rotation.turned(image,turns).save(stream,'PNG',compress_level=1)
                 data=stream.getvalue()
             return 'data:image/'+mime+';base64,'+base64.b64encode(data).decode('ascii')
         except Exception:
@@ -2269,7 +2314,7 @@ class Studio:
 
     def photo(self,index):
         try:
-            return jpg(preview(self._files[index][0]))
+            return jpg(self._turned(index,preview(self._files[index][0])))
         except Exception:
             return ''
 
