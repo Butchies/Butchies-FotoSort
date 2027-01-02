@@ -20,9 +20,9 @@ jobs:
       - name: NAS-Image als 32-Bit-ARM bauen und starten
         run: |
           docker buildx build --platform linux/arm/v7 --load -t fotosort-arm nas/FotoSort
-          docker run -d --name t --platform linux/arm/v7 --network host --read-only --tmpfs /tmp --cap-drop ALL fotosort-arm
+          docker run -d --name fotosort-test --platform linux/arm/v7 --network host --read-only --tmpfs /tmp --cap-drop ALL fotosort-arm
           for i in $(seq 60); do [ "$(curl -fsS http://127.0.0.1:8098/health)" = FotoSort-1 ] && exit 0; sleep 2; done
-          docker logs t; exit 1
+          docker logs fotosort-test; exit 1
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
