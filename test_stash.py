@@ -68,7 +68,10 @@ class TestStash(Library):
         self.win.create_file_dialog.return_value = [str(base)]
         self.assertEqual(self.app.choose_stash()['base'], str(base))
         self.win.create_file_dialog.return_value = [str(self.source)]
-        self.assertIn('error', self.app.choose_stash())
+        # Hauptordner gewählt: Unterordner entsteht selbst
+        self.assertEqual(self.app.choose_stash()['base'], str(self.source/'Ausgeblendet'/'Personen'))
+        self.win.create_file_dialog.return_value = [str(base)]
+        self.app.choose_stash()
         (base/'Anna').mkdir()
         (base/'Anna'/'b.jpg').write_bytes(b'alt')
         self.app.hide_person('Anna', 'geheim')

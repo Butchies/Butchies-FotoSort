@@ -289,6 +289,11 @@ function inOwn(i){return photos[i].faces.some(f=>own.includes((names[f[0]]||'').
 function isShown(i){
  const p=photos[i]
  if(ignored.has(i)||!p||p.deleted||p.pending)return false
+ // Ansicht „ausgeblendete Person“: nur deren Bilder und Videos
+ if(peek){
+  const labels=[...p.faces.map(f=>(names[f[0]]||'').trim().toLowerCase()),...(p.stashFor||[])]
+  return labels.includes(peek)&&(hidden.unlocked||!labels.some(n=>hidden.names.includes(n)))
+ }
  if(p.faces.some(f=>hidden.muted?.includes((names[f[0]]||'').trim().toLowerCase())))return false
  if(p.stash&&p.stashFor?.some(n=>hidden.muted?.includes(n)||(!hidden.unlocked&&hidden.names.includes(n))))return false
  return hidden.unlocked||!p.faces.some(f=>hidden.names.includes((names[f[0]]||'').trim().toLowerCase()))
@@ -521,7 +526,7 @@ async function regroupPeople(min){
  if(result.error)return notice(result.error)
  applyPeople(result);notice('Personen neu sortiert')
 }
-let ignored=new Set(),filmOrder=[]
+let ignored=new Set(),filmOrder=[],peek=''
 async function excludeFolder(path=null,remove=false,index=null){
  const result=await api.exclusions(path,remove,index)
  if(result.error)return notice(result.error)
@@ -584,6 +589,7 @@ function privateCards(){
   const open=()=>{
    dialog(entry.label)
    const protectedName=hidden.names.includes(entry.name.toLowerCase())
+   action('Bilder und Videos anzeigen',()=>showHidden(entry.name))
    if(entry.muted)action('Wieder einblenden',async()=>{el('modal').close();await mutePerson(entry.id,false)})
    if(protectedName)action('Passwortschutz entfernen',async()=>{el('modal').close();await unhidePerson(entry.id)})
    else action('Mit Passwort sperren',()=>hidePerson(entry.id))
@@ -2782,7 +2788,12 @@ async function pick(key){
  if(key==='source')source=chosen;else dest=chosen
  updateFolders()
 }
+async function showHidden(name){
+ el('modal').close();switchSection('Fotos');peek=name.trim().toLowerCase()
+ selected.clear();current=-1;await refreshLibrary()
+}
 function switchSection(name,key=null){
+ if(peek){peek='';setTimeout(refreshLibrary,0)}
  document.body.classList.toggle('musicMode',name==='Musik')
  if(name!=='Musik'){musicRoot.replaceChildren();el('status').textContent=photos.length+' Fotos'}
  grid.scrollTop=0
@@ -2893,15 +2904,18 @@ function renderGrid(){
  clearTimeout(searchTimer)
  if(!galleryOn)return
  let terms=searchText(el('find').value).trim().split(/\s+/)
- order=photos.map((_,i)=>i).filter(isShown).filter(i=>section==='Personen'||!inOwn(i)).filter(i=>{
+ order=photos.map((_,i)=>i).filter(isShown).filter(i=>peek||section==='Personen'||!inOwn(i)).filter(i=>{
   let p=photos[i]
-  if(section==="Videos"&&!p.video||section==="Fotos"&&p.video)return false
+  if(!peek&&(section==="Videos"&&!p.video||section==="Fotos"&&p.video))return false
   if(!terms[0])return true
   let haystack=searchText([p.name,p.folder,dateLabel(p.day),p.city,...p.faces.map(f=>names[f[0]]||'Person '+(f[0]+1))].join(' '))
   return terms.every(term=>haystack.includes(term))
  })
  homeObserver.disconnect();visiblePhotos.clear();homeQueue.clear()
  thumbObserver.disconnect();gridChecks.clear();grid.replaceChildren()
+ if(peek){
+  const back=make('button',grid,'← Zurück · ausgeblendete Person: Bilder und Videos');back.style.cssText='grid-column:1/-1;padding:12px';back.onclick=()=>switchSection('Personen')
+ }
  const grouped=section!=='Videos'&&section!=='Fotos'&&section!=='Startseite'&&album===null
  for(const option of el('sort').options)option.hidden=grouped?['city','folder','gps','type'].includes(option.value):option.value==='count'
  if(el('sort').selectedOptions[0].hidden)el('sort').value='date'

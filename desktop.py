@@ -1326,9 +1326,11 @@ class Studio:
             base=checked_folder(value,'Ordner für Ausgeblendete')
         except ValueError as exc:
             return dict(error=str(exc))
-        if self._root and (base==self._root or self._root.is_relative_to(base)):
-            return dict(error='Bitte einen eigenen Unterordner oder einen anderen Ordner wählen, nicht den Fotoordner selbst.')
         with self._db() as db:
+            nas=(self._state(db,'nasImport',{}) or {}).get('dest')
+            # Hauptordner gewählt: Unterordner anlegen, damit der Rest weiter gescannt wird
+            if any(root==base or root.is_relative_to(base) for root in (self._root,Path(nas) if nas else None) if root):
+                base=base/'Ausgeblendet'/'Personen'
             self._set_state(db,'stashBase',str(base))
         return dict(base=str(base))
 
@@ -1921,6 +1923,8 @@ class Studio:
                 self._report('Eingangsordner prüfen',detail=source)
                 root=checked_folder(source,'Eingang').resolve(strict=True)
                 exclusions={Path(x) for x in self._state(db,'excludedFolders',[])}
+                if self._state(db,'stashBase',''):
+                    exclusions.add(Path(self._state(db,'stashBase','')))
                 def filtered(parent,recurse,errors):
                     return walk_files(parent,recurse,errors,exclusions)
                 mobileMarker=Path(dest)/'Handy-Eingang'/'.eingang'
