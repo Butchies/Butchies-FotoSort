@@ -145,6 +145,8 @@ class Studio:
         self._meter={}
         self._update=threading.Lock()
         self._pending=None
+        self._manual_update=False
+        self._installing=False
         self._message='Noch nicht geprüft'
         self._locating=threading.Lock()
         self._unlocked=False
@@ -1261,13 +1263,39 @@ class Studio:
         CONFIG.parent.mkdir(parents=True,exist_ok=True)
         CONFIG.write_text(json.dumps(self._prefs),'utf8')
 
-    def check(self):
+    def update_ready(self):
+        return bool(self._pending and (self._prefs['auto'] or self._manual_update)
+                    and not self._busy.locked() and not self._locating.locked())
+
+    def install_pending(self):
+        if not self.update_ready() or not self._locating.acquire(False):
+            return False
+        if not self._busy.acquire(False):
+            self._locating.release()
+            return False
+        try:
+            path,digest=self._pending
+            if not updates.verified(path,digest):
+                self._pending=None
+                self._message='Update-Datei geändert. Bitte nochmals prüfen.'
+                return False
+            self._message='FotoSort wird aktualisiert und neu gestartet.'
+            self._installing=True
+            window.destroy()
+            return True
+        finally:
+            self._busy.release()
+            self._locating.release()
+
+    def check(self,manual=False):
+        if manual:
+            self._manual_update=True
         if self._pending or not self._update.acquire(False):
             return
         try:
             self._message='Suche und lade verfügbare Updates …'
             self._pending=updates.download()
-            self._message='Update geprüft · Installation beim Beenden' if self._pending else 'Auf dem neuesten Stand'
+            self._message='Update geprüft · Neustart nach Abschluss laufender Vorgänge' if self._pending else 'Auf dem neuesten Stand'
         except Exception as e:
             self._message='Updateprüfung fehlgeschlagen: '+str(e)
         finally:
@@ -1674,7 +1702,7 @@ class Studio:
                 self._set_state(db,'pendingCatalog',False)
         return ('Gestoppt' if self._stop.is_set() else 'Scan abgeschlossen')+f' · {added} neu · {skipped} bereits vorhanden · {errors} Fehler'+(f' · {len(failed)} Ordner ohne Zugriff' if failed else '')
 
-    def organize_nas(self,indices=None,label=''):
+    def organize_nas(self,indices=None,label='',destination=None):
         """Only rename within the verified share. Never copy/delete or overwrite media."""
         if not self._locating.acquire(False):
             return dict(error='Bitte Ortsabgleich abwarten.')
@@ -1697,7 +1725,21 @@ class Studio:
                 merge=indices is not None
                 wanted=set(indices or [])
                 label=label.strip()
-                if merge:
+                drop=destination is not None
+                if drop:
+                    if not merge or not wanted or type(destination) is not int or not 0<=destination<len(self._files):
+                        raise ValueError('Ungültiges Ziel.')
+                    anchor=self._files[destination][0]
+                    target_row=db.execute('SELECT path,data FROM photos WHERE id=?',(destination,)).fetchone()
+                    if not target_row or Path(target_row[0])!=anchor or json.loads(target_row[1]).get('deleted'):
+                        raise ValueError('Ziel wurde geändert.')
+                    dropdir=anchor.parent
+                    if dropdir.name.lower() in ('raw','videos') and dropdir!=root:
+                        dropdir=dropdir.parent
+                    if (not dropdir.is_relative_to(root) or archived_path(anchor) or anchor.resolve(strict=True)!=anchor
+                            or not anchor.is_file() or linked(dropdir)):
+                        raise ValueError('Zielordner nicht verfügbar.')
+                elif merge:
                     if not wanted or not label or label.endswith('.') or label.lower() in ('raw','videos','ohne ort','alte erinnerungen'):
                         raise ValueError('Bitte einen gültigen gemeinsamen Ordnernamen eingeben.')
                     target(root,Path('test.jpg'),label,'01.01.2000')
@@ -1725,7 +1767,7 @@ class Studio:
                     if merge:
                         wanted.discard(i)
                         folders.add(src.parent)
-                        base=root/label
+                        base=dropdir if drop else root/label
                     else:
                         # Only standard layouts. Preserve event folders and manual combinations.
                         if item.get('mergedFolder') or cfg.get('folder') or any('hochzeit' in s.lower() for s in parts):
@@ -1752,13 +1794,13 @@ class Studio:
                         dst=dst.with_name(f'{src.stem} ({n}){src.suffix}')
                     reserved.add(dst)
                     plan.append((i,src,dst,item,nasimport.fingerprint(src)))
-                if merge and (wanted or len(folders)<2):
+                if merge and (wanted or (not drop and len(folders)<2)):
                     raise ValueError('Bitte mindestens zwei verfügbare Ordner auswählen.')
                 if not merge and cfg.get('folder'):
                     return dict(error='Ereignisablage aktiv. Zuerst unter Scan & Ordner die Ablage „Ort · nur ohne Ort nach Datum“ wählen.')
                 if not plan and (merge or cfg.get('compact')):
                     return dict(message='Keine passenden Dateien zu verschieben.')
-                future='' if merge else 'Auch neue Importe nach Ort und nur bei fehlendem Ort nach Datum ablegen.\n'
+                future=('Ziel: '+str(dropdir)+'\nAufnahmedatum und Ortsangabe bleiben erhalten.\n') if drop else '' if merge else 'Auch neue Importe nach Ort und nur bei fehlendem Ort nach Datum ablegen.\n'
                 example='\n'.join(f'{a.relative_to(root)} → {b.relative_to(root)}' for _,a,b,_,_ in plan[:5])
                 if not window.create_confirmation_dialog(NAME,f'{future}{len(plan)} Originaldateien auf dem NAS verschieben?\n{root}\n{example}\nGleiche Dateinamen werden nummeriert. Nur leere Quellordner werden entfernt.'):
                     return dict(cancelled=True)
@@ -2355,7 +2397,7 @@ if __name__=='__main__':
     window.events.loaded+=loaded
     webview.start(gui='edgechromium')
     api._google.clear()
-    if api._pending and api._prefs['auto'] and not smoke:
+    if api._pending and (api._prefs['auto'] or api._manual_update) and not smoke and (api._installing or (not api._busy.locked() and not api._locating.locked())):
         path,digest=api._pending
-        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==digest:
-            subprocess.Popen([str(path),'/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES','/CLOSEAPPLICATIONS'],cwd=path.parent)
+        if updates.verified(path,digest):
+            subprocess.Popen([str(path),'/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES','/NORESTARTAPPLICATIONS','/NOCLOSEAPPLICATIONS','/FOTOSORTPID='+str(os.getpid())],cwd=path.parent)

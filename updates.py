@@ -6,7 +6,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-VERSION = '0.13.5'
+VERSION = '0.13.6'
 PROJECT = 'Butchies/Butchies-FotoSort'
 LATEST = f'https://api.github.com/repos/{PROJECT}/releases/latest'
 
@@ -54,3 +54,14 @@ def download(opener=urllib.request.urlopen):
         path.unlink(missing_ok=True)
         path.parent.rmdir()
         raise
+
+
+def verified(path,expected):
+    try:
+        h=hashlib.sha256()
+        with path.open('rb') as f:
+            while chunk:=f.read(1024*512):
+                h.update(chunk)
+        return h.hexdigest()==expected
+    except OSError:
+        return False

@@ -7,6 +7,41 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_drag_nested_target(self):
+        old=self.photo(self.nas/'Erfurt'/'motiv.jpg')
+        existing=self.photo(self.nas/'Jena'/'04.05.2024'/'motiv.jpg','blue')
+        self.start()
+        ids={p:i for i,(p,_) in enumerate(self.app._files)}
+        src,dest=ids[old],ids[existing]
+        desktop.window.create_confirmation_dialog.return_value=False
+        self.assertTrue(self.app.organize_nas([src],'',dest)['cancelled'])
+        self.assertTrue(old.exists())
+        desktop.window.create_confirmation_dialog.return_value=True
+        before=existing.read_bytes()
+        new=old.read_bytes()
+        result=self.app.organize_nas([src],'',dest)
+        self.assertIn('changed',result,result)
+        self.assertEqual(existing.read_bytes(),before)
+        self.assertEqual((existing.parent/'motiv (2).jpg').read_bytes(),new)
+        self.assertFalse(old.exists())
+        self.assertEqual(self.app._files[src][0].parent,existing.parent)
+
+    def test_update_waits_and_checks_download(self):
+        import hashlib
+        f=self.src/'test.bin'
+        f.write_bytes(b'valid')
+        self.app._pending=(f,hashlib.sha256(b'valid').hexdigest())
+        with self.app._busy:
+            self.assertFalse(self.app.install_pending())
+        with self.app._locating:
+            self.assertFalse(self.app.install_pending())
+        desktop.window.destroy.assert_not_called()
+        self.assertTrue(self.app.install_pending())
+        desktop.window.destroy.assert_called_once()
+        f.write_bytes(b'changed')
+        self.assertFalse(self.app.install_pending())
+        desktop.window.destroy.assert_called_once()
+
     def test_editor_copy_and_numbered_profile(self):
         for name in ('a.jpg','b.jpg'):
             self.photo(self.src/name,'blue' if name=='a.jpg' else 'red')

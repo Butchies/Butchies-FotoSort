@@ -1,9 +1,9 @@
 [Setup]
 AppName=Butchies FotoSort
-AppVersion=0.13.5
+AppVersion=0.13.6
 DefaultDirName={localappdata}\Programs\Butchies FotoSort
 PrivilegesRequired=lowest
-OutputBaseFilename=Butchies-FotoSort-Setup-0.13.5-x64
+OutputBaseFilename=Butchies-FotoSort-Setup-0.13.6-x64
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 [Languages]
@@ -20,7 +20,31 @@ Name: "{userdesktop}\Butchies FotoSort"; Filename: "{app}\Butchies FotoSort.exe"
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Microsoft WebView2 installieren …"; Flags: waituntilterminated; Check: NeedsWebView
 Filename: "{app}\Butchies FotoSort.exe"; Description: "Butchies FotoSort starten"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\Butchies FotoSort.exe"; WorkingDir: "{app}"; Flags: nowait; Check: WizardSilent
 [Code]
+function FSOpenProcess(Access: Cardinal; Inherit: Integer; PID: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function FSWaitForSingleObject(Process: THandle; Timeout: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function FSCloseHandle(Handle: THandle): Integer;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function InitializeSetup(): Boolean;
+var
+  PID: Integer;
+  Process: THandle;
+begin
+  Result := True;
+  PID := StrToIntDef(ExpandConstant('{param:FOTOSORTPID|0}'), 0);
+  if PID > 0 then begin
+    Process := FSOpenProcess($00100000, 0, PID);
+    if Process <> 0 then begin
+      Result := FSWaitForSingleObject(Process, 60000) = 0;
+      FSCloseHandle(Process);
+    end;
+  end;
+end;
+
 function NeedsWebView: Boolean;
 var
   Key, Version: String;

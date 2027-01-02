@@ -1,5 +1,10 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.5 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.6 · Zielversion 1.0.0
+
+## 0.13.6 · Drag & Drop und Neustart
+In Ordner auf der NAS-Hauptfotothek eine Kachel auf einen Zielordner ziehen. Im geöffneten Ordner einzelne oder angehakte Medien auf die durchsuchbare Zielzeile ziehen. Vor dem Verschieben Ziel und Anzahl prüfen. Nur die angezeigten Medien der Quellkacheln werden verschoben, Unterordner separat auswählen. RAW und Videos bleiben getrennt. Ort und Aufnahmedatum werden nicht geändert.
+
+Der Updater wartet auf laufende Arbeiten, schließt FotoSort und startet die aktualisierte Version automatisch. Bei älteren Versionen muss FotoSort nach dem Download noch einmal selbst geschlossen werden.
 
 ## 0.13.5 · Personen, Filmstreifen und Fotoeditor
 Person markieren zeigt alle verfügbaren Profile, einschließlich nummerierter Personen. Einen vorhandenen Rahmen anklicken oder einen neuen ziehen. Unter Einstellungen → Personen sind ausgeblendete Profile grau und per Rechtsklick verwaltbar. Gesperrte Personen bleiben bis zum Entsperren anonym. Die Sperre gilt für die Anzeige in FotoSort und verschlüsselt keine Dateien. Eigene Titelbilder liegen separat in der lokalen Datenbank.
@@ -106,7 +111,7 @@ Die Windows-App rendert studio.html im lokalen WebView2-Control. Keine externen 
 Bei fehlender Runtime startet Setup den signaturgeprüften Microsoft-Bootstrapper (Internet erforderlich).
 Unter Einstellungen → Updates lässt sich die automatische Aktualisierung ausschalten.
 Bei aktiviertem Schalter werden beim Start die neuesten stabilen Releases dieses Repositorys geprüft.
-Beim Beenden wird das neue Setup nach Größen- und SHA-256-Prüfung gestartet. Der Hash stammt aus der GitHub-API. Das Setup ist nicht Authenticode-signiert.
+Nach Größen- und SHA-256-Prüfung wird FotoSort automatisch beendet, aktualisiert und wieder geöffnet. Der Hash stammt aus der GitHub-API. Das Setup ist nicht Authenticode-signiert.
 Die automatische Veröffentlichung aus main setzt einen erfolgreichen Starttest der gebauten App voraus.
 Für neue Versionen AppVersion, OutputBaseFilename und updates.VERSION gemeinsam erhöhen.
 

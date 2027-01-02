@@ -187,6 +187,12 @@ body input:focus,body select:focus,body textarea:focus{outline:2px solid #007b83
 .adjust span{width:102px}.adjust input{flex:1}.adjust output{width:40px;font-variant-numeric:tabular-nums}
 article:has(.compare){max-height:76vh}article:has(.compare)>*{flex-shrink:0}
 #strip button.picked{outline:3px solid #00949b;outline-offset:-3px}
+#grid .dropHere{outline:3px solid #008892!important;outline-offset:-3px;background:#d6f6f3!important}
+#grid .moving{opacity:.55}
+#grid .folderTargets{grid-column:1/-1;position:sticky;top:0;z-index:6;display:flex;background:#f2f8f9;padding:9px;gap:8px;align-items:center;border-radius:12px;min-width:0}
+.folderTargets input{width:160px}
+.folderTargets div{display:flex;gap:6px;overflow-x:auto;min-width:0}
+#grid .folderTargets button{flex:none;padding:9px 13px;border:1px dashed #008892;color:#00595f}
 </style>
 <body class="setup">
 <header><div id="logo"></div><strong class="pywebview-drag-region" ondblclick="control('max')">Butchies FotoSort</strong><i class="divider"></i><span class="extra row" id="section"></span><div class="flex pywebview-drag-region" style="height:100%" ondblclick="control('max')"></div><button id="switch" onclick="toggleGallery()" title="Galerie (G)">Galerie</button><span id="status"></span><button id="open" class="amber" onclick="scan(false)" title="Fotoordner oder NAS öffnen"></button><button onclick="settings()" title="Einstellungen" data-i="gear"></button><button onclick="control('min')" title="Minimieren" data-i="min"></button><button onclick="control('max')" title="Maximieren / Wiederherstellen (Vollbild mit F11)" data-i="max"></button><button onclick="control('close')" title="Schließen" data-i="x"></button></header>
@@ -735,12 +741,78 @@ function folderCaption(ids){
  const cities=[...new Set(ids.map(i=>photos[i].city).filter(Boolean))]
  return [cities.length===1?cities[0]:cities.length?cities.length+' Orte':'Ohne Ort',dates.length>1?dates[0]+' – '+dates.at(-1):dates[0]||'Ohne Datum'].join(' · ')
 }
-async function organizeNas(ids=null,label=''){
+let dragMedia=null,restarting=false
+function dragSource(button,ids){
+ if(!prefs.nasImport)return
+ button.draggable=true
+ button.addEventListener('dragstart',e=>{
+  if(busy||restarting||e.target.matches('input')){e.preventDefault();return}
+  const picked=explicitSelection&&ids.every(i=>selected.has(i))?[...selected]:ids
+  dragMedia=picked.filter(i=>isShown(i)&&!inOwn(i))
+  if(!dragMedia.length){dragMedia=null;e.preventDefault();return}
+  e.dataTransfer.effectAllowed='move'
+  e.dataTransfer.setData('text/plain',dragMedia.length+' Medien')
+  button.classList.add('moving')
+ })
+ button.addEventListener('dragend',()=>{
+  dragMedia=null;button.classList.remove('moving')
+  document.querySelectorAll('.dropHere').forEach(b=>b.classList.remove('dropHere'))
+ })
+}
+function dropTarget(button,anchor){
+ if(!prefs.nasImport)return
+ button.ondragover=e=>{
+  if(!dragMedia||busy||dragMedia.every(i=>photos[i].folder===photos[anchor].folder))return
+  e.preventDefault();e.dataTransfer.dropEffect='move';button.classList.add('dropHere')
+ }
+ button.ondragleave=e=>{if(!button.contains(e.relatedTarget))button.classList.remove('dropHere')}
+ button.ondrop=e=>{
+  e.preventDefault();button.classList.remove('dropHere')
+  if(!dragMedia||busy)return
+  const files=dragMedia.filter(i=>photos[i].folder!==photos[anchor].folder)
+  dragMedia=null
+  if(files.length)organizeNas(files,'',anchor)
+ }
+}
+function folderTargets(){
+ const rack=make('div',grid);rack.className='folderTargets'
+ const lookup=make('input',rack);lookup.type='search';lookup.placeholder='Zielordner suchen'
+ const targets=make('div',rack)
+ const dirs=new Map()
+ photos.forEach((p,i)=>{if(isShown(i)&&!inOwn(i)&&p.folder!==album)dirs.set(p.folder,i)})
+ lookup.oninput=()=>{
+  targets.replaceChildren()
+  for(const [key,i] of [...dirs].sort(([a],[b])=>a.localeCompare(b,'de'))){
+   if(!searchText(key).includes(searchText(lookup.value)))continue
+   const b=make('button',targets,key);b.title='Hier ablegen · '+key
+   dropTarget(b,i)
+   b.onclick=()=>{if(explicitSelection&&selected.size)organizeNas([...selected],'',i);else notice('Medien auf den Zielordner ziehen oder vorher anhaken.')}
+  }
+ }
+ targets.onwheel=e=>{if(e.deltaY){e.preventDefault();targets.scrollLeft+=e.deltaY}}
+ lookup.oninput()
+}
+let updateTick=false,updateTime=0
+async function checkRestart(){
+ if(updateTick||restarting||!api?.update_ready)return
+ updateTick=true
+ try{
+  const blocked=()=>busy||loading||dragMedia||el('scanBox').open||(el('modal').open&&!el('updateState'))||document.activeElement?.matches('input,textarea,select')
+  if(blocked()||!await api.update_ready()){updateTime=0;return}
+  if(!updateTime){updateTime=Date.now();notice('Update bereit · FotoSort startet in 5 Sekunden neu.');return}
+  if(Date.now()-updateTime<5000)return
+  await prefQueue
+  if(blocked()){updateTime=0;return}
+  restarting=true;document.body.inert=true
+  try{await api.install_pending()}finally{restarting=false;document.body.inert=false;updateTime=0}
+ }finally{updateTick=false}
+}
+async function organizeNas(ids=null,label='',destination=null){
  if(busy)return notice('Bitte laufenden Scan abwarten.')
  el('modal').close();busy=true
  try{
   await withProgress('NAS ordnen',async()=>{
-   const r=await api.organize_nas(ids,label)
+   const r=await api.organize_nas(ids,label,destination)
    if(r.cancelled)return
    if(r.error)return r.error
    if(r.changed){
@@ -863,7 +935,7 @@ function settings(tab=2){
  if(i===3)targetSettings()
  if(i===5)appearance()
  if(i===6)connectionsPanel()
- if(i===4){make('b',panel,'Butchies FotoSort '+prefs.version);toggle('Automatisch aktualisieren','auto');make('p',panel,'Beim Start auf GitHub prüfen, neue Version herunterladen und beim Beenden installieren.');let msg=make('p',panel);msg.id='updateState';api.status().then(t=>msg.textContent=t);action('Jetzt prüfen',async()=>{msg.textContent='Prüfung läuft …';await api.check();msg.textContent=await api.status()})}
+ if(i===4){make('b',panel,'Butchies FotoSort '+prefs.version);toggle('Automatisch aktualisieren','auto');make('p',panel,'Beim Start prüfen, nach laufenden Arbeiten automatisch schließen, aktualisieren und neu starten.');let msg=make('p',panel);msg.id='updateState';api.status().then(t=>msg.textContent=t);action('Jetzt prüfen',async()=>{msg.textContent='Prüfung läuft …';await api.check(true);msg.textContent=await api.status()})}
  }})
  nav.children[tab].click()
 }
@@ -999,6 +1071,7 @@ function startImage(img,i){
 function tile(i){
  let b=make('button',grid);b.dataset.i=i;checkable(b,[i])
  let img=make('img',b);img.loading='lazy';img.draggable=false
+ if(section==='Ordner')dragSource(b,[i])
  if(section==='Startseite')startImage(img,i)
  else img.src=photos[i].thumb||photos[i].src
  make('span',b,photos[i].name);b.title=photos[i].name
@@ -1938,6 +2011,7 @@ async function start(){
   try{if(prefs.nasImport){el('open').textContent='Stopp';await runNas(true);openButton()}else await restoreRows()}finally{busy=false;loading=false;await refreshLibrary();el('status').textContent=photos.length+' Fotos'}
  }
  document.body.dataset.ready='yes'
+ if(api.update_ready)setInterval(checkRestart,1500)
  if(prefs.source&&prefs.nasImport?.locations!==false)locatePlaces()
 }
 function groupsFor(p){
@@ -1954,6 +2028,7 @@ function albumTile(key,group){
  if(section==='Orte')b.dataset.city=key
  if(section==='Ordner'){b.dataset.folder=key;b.dataset.anchor=group.i;b.title=key+' · '+folderCaption(group.ids)}
  let item=photos[group.i],img=make('img',b);img.loading='lazy'
+ if(section==='Ordner'){img.draggable=false;dragSource(b,group.ids);dropTarget(b,group.i)}
  if(group.face){b.dataset.person=key.slice(1)}
  if(group.face&&covers[key.slice(1)]){
   b.classList.add('face');img.src=covers[key.slice(1)];make('span',b,group.name+' · '+group.n)
@@ -2002,6 +2077,7 @@ function renderGrid(){
    make('h3',grid,section)
    if(section==='Ordner'&&prefs.nasImport){
     const tools=make('div',grid);tools.style.cssText='grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap'
+    make('small',tools,'Ordner zum Verschieben auf einen anderen Ordner ziehen.')
     tools.oncontextmenu=e=>{e.preventDefault();e.stopPropagation()}
     make('button',tools,'Ordner zusammenführen …').onclick=()=>mergeNas(null)
     make('button',tools,'NAS nach Ort ordnen …').onclick=()=>organizeNas()
@@ -2019,6 +2095,7 @@ function renderGrid(){
   order=order.filter(i=>groupsFor(photos[i]).some(g=>g[0]===album))
   let back=make('button',grid,'‹  '+section+'   /   '+(section==='Personen'?names[album.slice(1)]||'Person '+(+album.slice(1)+1):album));back.className='crumb'
   back.onclick=()=>switchSection(section)
+  if(section==='Ordner'&&prefs.nasImport)folderTargets()
   if(section==='Personen'){const p=make('button',grid,'Eigenschaften');p.className='crumb';p.onclick=()=>personProperties(+album.slice(1))}
  }
  if(section==='Personen'&&album!==null&&el('sort').value==='date'){
