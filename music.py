@@ -16,7 +16,7 @@ CHANNELS=['YouTube 4K','YouTube Shorts','Facebook Reels','Instagram Reels','What
 PATTERNS=['youtube|yt|4k','shorts?','facebook|fb','instagram|insta|ig','whatsapp|wa','tiktok']
 VERSIONS=['Bose Car Edition','Radio Edit','DE EN','EN DE','Deutsch','English','Englisch','DE','EN','Duo','Instrumental']
 GENERIC='originalmusik|original|songs?|audio|videos?|cover|texte?|lyrics|untertitel|produktion|backup|archiv|musik|music|master|export|versionen|projektarchiv|bilder|downloads|platforms|plattformen|dateien|beschreibungen|thumbnails?'
-EXTRA='4k|uhd|1080p|16x9|9x16|1x1|status|reels?|thumbnail|langfassung|kurzfassung|full|mit schrift|ohne schrift|mit titel|ohne titel|beschreibung|butchies groove|suno|prompt|tags|final|v[0-9]+|take [0-9]+'
+EXTRA='\\d{3,5}x\\d{3,5}|2160p|720p|1080x1920|4k|uhd|1080p|16x9|9x16|1x1|status|reels?|thumbnail|langfassung|kurzfassung|full|mit schrift|ohne schrift|mit titel|ohne titel|beschreibung|butchies groove|suno|prompt|tags|final|v[0-9]+|take [0-9]+'
 def words(s):
     return re.sub(r'[\W_]+',' ',s).strip()
 
@@ -25,6 +25,7 @@ def classify(path,root):
     full=' '+words(' '.join(parts[:-1])+' '+path.stem).lower()+' '
     platforms=[CHANNELS[i] for i in [1,2,3,4,5,0] if re.search(r'\b('+PATTERNS[i]+r')\b',full)]
     version=next((v for v in VERSIONS if ' '+v.lower()+' ' in full),'Standard')
+    if language(version):version='Standard'
     title=''
     for part in [*parts[:-1],path.stem]:
         raw=words(re.sub(r'^\d+[ ._-]+','',part))
@@ -34,6 +35,33 @@ def classify(path,root):
             break
         title=''
     return title or 'Zu prüfen',version,platforms[0] if platforms else ''
+
+
+def language(text):
+    tokens=set(words(text).lower().split())
+    de=tokens.intersection(('de','deu','ger','deutsch','german'))
+    en=tokens.intersection(('en','eng','englisch','english'))
+    return 'DE+EN' if de and en else 'DE' if de else 'EN' if en else ''
+
+def text_language(text):
+    terms=set(words(text).casefold().split())
+    de=len(terms.intersection('ich du er sie nicht und mit die der das ein eine wir für mich dich dein mein ist auf von'.split()))
+    en=len(terms.intersection('the you and your we my this that for with but not are from me just have when our will'.split()))
+    return 'DE' if de>=4 and de>2*en else 'EN' if en>=4 and en>2*de else ''
+
+def resolution(size):
+    if not size or not min(size):return ''
+    w,h=size
+    return ('Querformat' if w>h else 'Hochformat' if h>w else 'Quadrat')+f' {w}x{h}'
+
+def cover_text(p):
+    from rapidocr import RapidOCR
+    import numpy as np
+    if not hasattr(cover_text,'reader'):cover_text.reader=RapidOCR()
+    with Image.open(p) as im:
+        im.thumbnail((1024,1024))
+        r=cover_text.reader(np.asarray(im.convert('RGB')))
+        return ' '.join(t for t,q in zip(r.txts or (),r.scores or ()) if q>=.85)[:512]
 
 def details(p):
     data={}
@@ -45,6 +73,8 @@ def details(p):
             with p.open('rb') as f,av.open(f,options={'protocol_whitelist':'pipe'}) as c:
                 meta={k.lower():v for k,v in c.metadata.items()}
                 data.update(seconds=round((c.duration or 0)/av.time_base,2),artist=meta.get('artist',''),title=meta.get('title',''))
+                if c.streams.audio:
+                    data['audioLang']=language(c.streams.audio[0].metadata.get('language','') or meta.get('language',''))
                 if c.streams.video:
                     v=c.streams.video[0]
                     data['size']=[v.codec_context.width,v.codec_context.height]
@@ -174,12 +204,26 @@ class Music:
                 stat=p.stat()
                 stamp=str((stat.st_size,stat.st_mtime_ns))
                 old=existing.get(p)
-                if old and assets[old]['stamp']==stamp:
+                if old and assets[old]['stamp']==stamp and 'lang' in assets[old] and not (self.data.get('ocr',True) and assets[old]['kind']=='Cover' and 'ocr' not in assets[old] and not assets[old].get('ocrFailed')):
                     if project:self.reassign(old,project)
                     continue
                 title,version,platform=classify(p,root)
                 info=details(p)
                 if info.get('title') and title=='Zu prüfen':title=info['title']
+                if title=='Zu prüfen' and not re.fullmatch(GENERIC,words(root.name),re.I) and not project:
+                    title=classify(root,root.parent)[0]
+                lang=language(str(p.relative_to(root).with_suffix(''))+' '+info.get('title','')) or info.get('audioLang','')
+                if p.suffix.lower() in PICTURES and self.data.get('ocr',True):
+                    try:
+                        info['ocr']=cover_text(p)
+                        lang=lang or language(info['ocr']) or text_language(info['ocr'])
+                    except Exception:info['ocrFailed']=True
+                if not lang and p.suffix.lower() in {'.txt','.lrc','.srt','.vtt','.md'}:
+                    with p.open('rb') as f:lang=text_language(f.read(32768).decode('utf8','ignore'))
+                if not platform and info.get('size') in ([3840,2160],[4096,2160]) and p.suffix.lower() in VIDEOS:
+                    platform=CHANNELS[0]
+                if old and assets[old].get('manual'):lang=assets[old].get('lang') or lang
+                info.update(lang=lang or 'Offen',manual=bool(project or (old and assets[old].get('manual'))),layout=resolution(info.get('size')))
                 hint=samples.get(info.get('sample'))
                 pid=project or (assets[old]['project'] if old else self.project(title))
                 row=self.data['projects'][pid]
@@ -194,11 +238,23 @@ class Music:
                 count+=1
             except (OSError,ValueError):
                 errors+=1
+        # Match only an unambiguous known title. Never change a manual assignment.
+        projects=self.data['projects']
+        titles={k:words(r['title']).casefold() for k,r in projects.items() if r['title']!='Zu prüfen'}
+        for key,a in assets.items():
+            if not self.data.get('ocr',True) or not a.get('ocr') or a.get('manual'):continue
+            text=' '+words(a['ocr']).casefold()+' '
+            hits=[k for k,t in titles.items() if len(t)>=5 and ' '+t+' ' in text]
+            if len(hits)==1 and hits[0]!=a['project']:
+                if projects[a['project']]['title']=='Zu prüfen':
+                    self.reassign(key,hits[0],False)
+                else:a['hint']=hits[0]
         return f'{count} neu oder geändert · {errors} Fehler'
-    def reassign(self,k,pid):
+    def reassign(self,k,pid,manual=True):
         projects=self.data['projects']
         if pid not in projects:raise ValueError('Projekt fehlt.')
         a=self.data['assets'][k]
+        if manual:a['manual']=True
         if a['project']==pid:return
         old=projects[a['project']]
         for field in ('cover','main'):
@@ -215,7 +271,8 @@ class Music:
         for key,row in self.data['assets'].items():
             if row['project']!=pid:continue
             p=self.file(key)
-            folder=Path(safe(row['platform'] or 'Originale'))/safe(row['version'])/safe(row['kind'])
+            folder=Path(safe(row['platform'] or 'Originale'))/safe(row.get('lang') or 'Offen')/safe(row['version'])/safe(row['kind'])
+            if row.get('layout'):folder/=safe(row['layout'])
             target=folder/p.name
             n=1
             while str(target).casefold() in used:
@@ -243,6 +300,7 @@ class Music:
         pid=args.get('id','')
         key=args.get('key','')
         if action=='settings':
+            self.data['ocr']=args.get('ocr',True)
             self.data.update(artist=args['artist'].strip() or 'Butchies Groove',view=int(args['view'])%3,hover=bool(args['hover']))
         elif action=='create':
             pid=self.project(args['title'])
@@ -256,7 +314,7 @@ class Music:
             r['edited']=True
         elif action=='asset':
             self.reassign(key,pid)
-            assets[key].update(version=args['version'].strip() or 'Standard',platform=args['platform'])
+            assets[key].update(lang=args.get('lang') or 'Offen',version=args['version'].strip() or 'Standard',platform=args['platform'])
         elif action=='merge':
             old=args['from']
             if old==pid or pid not in projects:raise ValueError('Anderes Ziel auswählen.')

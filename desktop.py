@@ -1092,7 +1092,7 @@ class Studio:
         self._unlocked=bool(data['hash']) and password_hash(password,data['salt'])==data['hash']
         return self._unlocked
 
-    def authorize_assignment(self,index,password):
+    def authorize_assignment(self,index,password,batch=None):
         """One short-lived grant for this image, without unlocking the gallery."""
         self._assignment=None
         if type(index) is not int or not 0<=index<len(self._files):
@@ -1102,7 +1102,7 @@ class Studio:
         if not hidden['hash'] or password_hash(password,hidden['salt'])!=hidden['hash']:
             return ''
         token=os.urandom(24).hex()
-        self._assignment=(token,index,self._files[index][0],time.monotonic()+180)
+        self._assignment=(token,index,self._files[index][0],time.monotonic()+180,tuple(batch or []))
         return token
 
     def lock(self):
@@ -1251,6 +1251,41 @@ class Studio:
                     db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),i))
                     changed.append(i)
             return dict(changed=changed)
+        finally:
+            self._busy.release()
+
+    def folder_person(self,ids,profile,name,grant=None):
+        """Add catalog tags in one transaction without changing face samples or files."""
+        if not self._busy.acquire(False):return dict(error='Bitte Scan abwarten.')
+        try:
+            if not ids or any(type(i)!=int or not 0<=i<len(self._files) for i in ids):
+                return dict(error='Ordnerauswahl erneut öffnen.')
+            changes={}
+            with self._db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                names=self._state(db,'names',{})
+                if type(profile)!=int or names.get(str(profile),'').strip()!=name or (not name and not any(profile in groups for _,groups in self._files)):
+                    return dict(error='Bitte ein aktuelles Profil aus der Liste wählen.')
+                locked=[] if self._unlocked else self._hidden(db)['names']
+                if name.lower() in locked:
+                    auth=self._assignment
+                    if not auth or auth[:3]!=(grant,ids[0],self._files[ids[0]][0]) or time.monotonic()>auth[3] or auth[4:]!=(tuple(ids),):
+                        return dict(error='Geschützte Profile erneut entsperren.')
+                private=set(locked+self._state(db,'muted',[]))
+                for i in dict.fromkeys(ids):
+                    row=db.execute('SELECT path,data FROM photos WHERE id=?',(i,)).fetchone()
+                    if not row or Path(row[0])!=self._files[i][0]:raise ValueError('Fotothek geändert.')
+                    item=json.loads(row[1])
+                    faces=item['faces']
+                    if item.get('deleted') or any(f[0]==profile or names.get(str(f[0]),'').strip().lower() in private for f in faces):continue
+                    faces.append([profile,0,0,0,0,0,'manual'])
+                    changes[i]=faces
+                    db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),i))
+            self._assignment=None
+            for i,faces in changes.items():self._files[i]=(self._files[i][0],{f[0] for f in faces})
+            return dict(changes=changes)
+        except ValueError as exc:
+            return dict(error=str(exc))
         finally:
             self._busy.release()
 

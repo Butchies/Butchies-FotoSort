@@ -35,9 +35,9 @@ class TestMusic(unittest.TestCase):
         pid=next(iter(self.m.data['projects']))
         file=self.m.export(pid,self.root,True)
         with zipfile.ZipFile(file) as z:
-            self.assertEqual(z.read('Originale/Radio Edit/Audio/'+self.wav.name),self.wav.read_bytes())
+            self.assertEqual(z.read('Originale/Offen/Radio Edit/Audio/'+self.wav.name),self.wav.read_bytes())
         dest=Path(self.m.export(pid,self.root,False))
-        self.assertTrue((dest/'WhatsApp Status'/'Standard'/'Cover'/'Cover WhatsApp.png').exists())
+        self.assertTrue((dest/'WhatsApp Status'/'Offen'/'Standard'/'Cover'/'Hochformat 90x160'/'Cover WhatsApp.png').exists())
         self.assertRaises(ValueError,self.m.export,pid,self.root,False)
         self.assertTrue(self.wav.exists())
     def test_stream(self):
@@ -47,3 +47,26 @@ class TestMusic(unittest.TestCase):
             self.assertEqual(r.status,206)
             self.assertEqual(r.read(),self.wav.read_bytes()[1:8])
         self.assertRaises(urllib.error.HTTPError,urllib.request.urlopen,base+'unknown')
+
+    def test_language_and_manual(self):
+        for lang in ['DE','EN','DE EN']:
+            Image.new('RGB',(192,108),'red').save(self.src/f'No Way Back {lang} 192x108.png')
+        self.m.scan(self.src)
+        rows=[(k,v) for k,v in self.m.data['assets'].items() if v.get('size')==[192,108]]
+        self.assertEqual({a['lang'] for k,a in rows},{'DE','EN','DE+EN'})
+        self.assertEqual(len(self.m.data['projects']),1)
+        key,a=rows[0]
+        self.m.apply('asset',dict(id=a['project'],key=key,version='Mix',lang='Andere',platform='TikTok'))
+        Image.new('RGB',(108,192),'green').save(Path(a['path']))
+        self.m.scan(self.src)
+        changed=self.m.data['assets'][key]
+        self.assertEqual((changed['lang'],changed['version'],changed['platform'],changed['layout']),('Andere','Mix','TikTok','Hochformat 108x192'))
+
+    def test_ocr(self):
+        from unittest.mock import patch
+        Image.new('RGB',(150,150),'blue').save(self.src/'Cover.png')
+        with patch.object(music,'cover_text',return_value='No Way Back Deutsch'):
+            self.m.scan(self.src)
+        a=next(v for v in self.m.data['assets'].values() if v['name']=='Cover.png')
+        self.assertEqual(self.m.data['projects'][a['project']]['title'],'No Way Back')
+        self.assertEqual(a['lang'],'DE')

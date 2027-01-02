@@ -1,5 +1,10 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.8 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.9 · Zielversion 1.0.0
+
+## 0.13.9 · Personenordner und Musiksortierung
+In Ordner einen oder mehrere Ordner anhaken und per Rechtsklick einer Person zuordnen. Die aktuell sichtbaren Dateien der jeweiligen Ordner erhalten eine Profilzuordnung ohne Gesichtsrahmen. Bestehende Gesichter und Originalpfade bleiben erhalten. Keine automatische Zuordnung späterer Neuzugänge.
+
+Musik → Abgleichen ergänzt Sprachfassungen und Bildmaße. Lokale KI-Texterkennung für Cover unter Einstellungen → Musik. Sprachhinweise kommen aus Dateinamen, Ordnern, Metadaten und Texten. Keine Gesangstranskription. Im Songstudio und unter Plattformen die Sprache wählen. Rechtsklick → Datei zuordnen für manuelle Korrekturen. Export nach Plattform / Sprache / Version / Art / Format und Auflösung bei Bildern und Videos.
 
 ## 0.13.8 · Musik und Personenzuordnung
 Unter Einstellungen → Musik die Startansicht per Miniatur wählen. Musikgalerie, Songstudio und Plattformen teilen sich einen lokalen Katalog. Einen eigenen Musikordner außerhalb des Fotoeingangs importieren. Vorschläge prüfen und per Rechtsklick bearbeiten. Der Player nutzt WebView2-Codecs. Ordner- und ZIP-Export kopieren Projektdateien ohne Upload. Originale bleiben unverändert.

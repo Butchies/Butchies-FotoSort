@@ -1052,8 +1052,9 @@ function musicSettings(){
   })
   make('p',panel,'Vorschau anklicken, um die Startansicht für Musik auszuwählen.')
   const artist=field('Künstler',musicData.artist)
+  const ocr=make('input',make('label',panel,'Covertext lokal per KI erkennen und Titel abgleichen'));ocr.type='checkbox';ocr.checked=musicData.ocr!==false
   const hover=make('input',make('label',panel,'Stumme Videovorschau beim Darüberfahren'));hover.type='checkbox';hover.checked=musicData.hover
-  action('Speichern',async()=>{if(await musicCall('settings',{artist:artist.value,view:choice,hover:hover.checked},false)){el('modal').close();if(section==='Musik'){mView=choice;musicRender()}}})
+  action('Speichern',async()=>{if(await musicCall('settings',{artist:artist.value,view:choice,hover:hover.checked,ocr:ocr.checked},false)){el('modal').close();if(section==='Musik'){mView=choice;musicRender()}}})
   action('Musik öffnen',()=>{el('modal').close();if(setup)home(false);switchSection('Musik')})
   make('b',panel,'Musikordner')
   for(const path of musicData.roots)make('p',panel,path)
@@ -1094,14 +1095,18 @@ function musicEdit(id){
 function trackEdit(key){
  const a=musicData.assets[key]
  dialog('Datei zuordnen');make('p',panel,a.name)
- if(musicData.projects[a.hint])make('p',panel,'Ähnlicher Audioanfang · '+musicData.projects[a.hint].title)
+ if(musicData.projects[a.hint])make('p',panel,'Vorschlag aus Cover oder Audio · '+musicData.projects[a.hint].title)
  const target=musicPick('Projekt',Object.entries(musicData.projects).map(([id,p])=>[id,p.title]),a.project)
+ make('p',panel,[a.layout,a.ocr&&'Covertext · '+a.ocr,a.ocrFailed&&'Covertext nicht lesbar',a.manual&&'Manuell festgelegt'].filter(Boolean).join(' · '))
+ const lang=musicPick('Sprache',['Offen','DE','EN','DE+EN','Instrumental','Andere'].map(n=>[n,n]),a.lang||'Offen')
  const version=field('Version',a.version)
  const platform=musicPick('Plattform',[['','Original'],...mChannels.map(n=>[n,n])],a.platform)
- musicSave('asset',()=>({id:target.value,key,version:version.value,platform:platform.value}))
+ musicSave('asset',()=>({id:target.value,key,lang:lang.value,version:version.value,platform:platform.value}))
  action('Im Explorer zeigen',()=>musicCall('show',{key}))
 }
+let mLang=''
 function releaseEdit(platform){
+ if(mLang&&mLang!=='Offen')platform+=' · '+mLang
  const values=musicData.projects[mId].channels[platform]||{}
  dialog(platform)
  const text=musicText('Beschreibung & Tags',values.text)
@@ -1139,7 +1144,7 @@ function playerBox(host){
  const player=make('video',box);player.controls=true;player.preload='metadata';player.id='songPlayer'
  const label=make('div',box);label.id='songLabel'
  const controls=make('div',box);controls.className='musicLine'
- const playlist=musicFiles().filter(([,a])=>['Videos','Audio'].includes(a.kind)).map(([k])=>k)
+ const playlist=musicFiles().filter(([,a])=>(!mView||(a.lang||'Offen')===mLang)&&['Videos','Audio'].includes(a.kind)).map(([k])=>k)
  const next=step=>{if(playlist.length)playSong(playlist[(playlist.indexOf(mPlaying)+step+playlist.length)%playlist.length])}
  mb(controls,'⏮',()=>next(-1));mb(controls,'⏭',()=>next(1))
  const shuffle=mb(controls,'Zufall',()=>shuffle.classList.toggle('active'))
@@ -1152,10 +1157,10 @@ function playSong(key,start=true){
  const a=musicData.assets[key],player=el('songPlayer')
  if(!a||!player)return
  mPlaying=key
- const art=musicPrimary(a.project,true)
+ const art=matchingCover(musicFiles(a.project),a)?.[0]
  player.poster=art?mBase+art:''
  player.replaceChildren();player.src=mBase+key
- const sub=musicFiles(a.project).find(([,s])=>s.version===a.version&&s.name.toLowerCase().endsWith('.vtt'))
+ const sub=musicFiles(a.project).find(([,s])=>s.lang===a.lang&&s.platform===a.platform&&s.version===a.version&&s.name.toLowerCase().endsWith('.vtt'))
  if(sub){player.crossOrigin='anonymous';const track=make('track',player);track.kind='subtitles';track.label='Untertitel';track.src=mBase+sub[0]}
  el('songLabel').textContent=a.name
  if(start)player.play().catch(()=>notice('Bitte Wiedergabe im Player starten.'))
@@ -1171,7 +1176,7 @@ function songGallery(content){
    const files=musicFiles(id)
    if(!searchText([p.title,p.artist,...files.map(([,a])=>a.name)].join(' ')).includes(searchText(mFilter)))continue
    const card=make('div',cards);card.className='songCard'
-   const art=mb(card,'',()=>{mId=id;mView=1;musicRender();playSong(musicPrimary(id))});art.className='songArt'
+   const art=mb(card,'',()=>{mId=id;mLang=musicData.assets[musicPrimary(id)]?.lang||'Offen';mView=1;musicRender();playSong(musicPrimary(id))});art.className='songArt'
    trackImage(art,id)
    const main=musicPrimary(id),v=musicData.assets[main]
    make('span',art,'▶').className='songPlay'
@@ -1201,18 +1206,23 @@ async function openTrack(key){
  if(/\.(txt|md|srt|vtt|lrc|json)$/i.test(a.name)){const r=await musicCall('text',{key});if(r){dialog(a.name);musicText('Inhalt',r.text)}return}
  trackEdit(key)
 }
+function matchingCover(files,a){
+ const candidates=files.filter(([,x])=>x.kind==='Cover'&&x.lang===a.lang&&(!x.platform||x.platform===a.platform)&&[a.version,'Standard'].includes(x.version))
+ const weight=x=>Number(x.platform===a.platform)*4+Number(x.version===a.version)*2+Number(x.layout===a.layout)+Number(x.layout&&a.layout&&x.layout.split(' ')[0]===a.layout.split(' ')[0])*8
+ return candidates.sort(([,x],[,y])=>weight(y)-weight(x))[0]
+}
 function songStudio(content){
  const split=make('div',content);split.className='songSplit'
  const left=make('div',split);playerBox(left)
  const side=make('div',split);side.className='songSide'
  make('h3',side,'Projektdateien')
- const files=musicFiles()
+ const files=musicFiles().filter(([,a])=>(a.lang||'Offen')===mLang)
  for(const kind of ['Audio','Videos','Cover','Untertitel','Texte','Produktion','Archiv']){
   const rows=files.filter(([,a])=>a.kind===kind)
   const d=make('details',side);make('summary',d,kind+' · '+rows.length)
   for(const [k,a] of rows){
    const b=mb(d,(a.check||a.hint?'⚠ ':'')+a.name,()=>openTrack(k))
-   b.title=a.path;b.oncontextmenu=e=>trackMenu(e,mId,k)
+   make('small',d,[a.lang,a.layout,a.platform,a.manual&&'Manuell'].filter(Boolean).join(' · '));b.title=a.path;b.oncontextmenu=e=>trackMenu(e,mId,k)
    mb(d,'Zuordnen …',()=>trackEdit(k))
   }
  }
@@ -1221,10 +1231,10 @@ function songStudio(content){
  const versions=make('div',left);versions.className='versions'
  for(const [k,a] of files.filter(([,a])=>['Audio','Videos'].includes(a.kind))){
   const b=mb(versions,'',()=>playSong(k));b.title=a.name;b.oncontextmenu=e=>trackMenu(e,mId,k)
-  const cover=files.find(([,x])=>x.kind==='Cover'&&x.version===a.version&&x.platform===a.platform)
-  trackImage(b,mId,cover?.[0]);make('small',b,a.version+' · '+(a.platform||a.kind))
+  const cover=matchingCover(files,a)
+  if(cover)trackImage(b,mId,cover[0]);else make('span',b,'♫');make('small',b,mLang+' · '+a.version+' · '+(a.platform||a.kind))
  }
- playSong(musicPrimary(mId),false)
+ playSong(files.find(([k])=>k===musicPrimary(mId))?.[0]||files.find(([,a])=>['Audio','Videos'].includes(a.kind))?.[0],false)
 }
 function songPlatforms(content){
  const split=make('div',content);split.className='songSplit release'
@@ -1232,12 +1242,12 @@ function songPlatforms(content){
  const aside=make('div',split)
  playerBox(aside)
  let selectedPlatform=''
- const files=musicFiles()
+ const files=musicFiles().filter(([,a])=>(a.lang||'Offen')===mLang)
  for(const name of mChannels){
-  const data=musicData.projects[mId].channels[name]||{}
+  const data=musicData.projects[mId].channels[mLang==='Offen'?name:name+' · '+mLang]||{}
   const rows=files.filter(([,a])=>a.platform===name)
   const find=k=>rows.find(([,a])=>a.kind===k)
-  const video=find('Videos'),cover=find('Cover'),text=find('Texte')||data.text
+  const video=find('Videos'),cover=video?matchingCover(rows,video[1]):find('Cover'),text=(video?rows.find(([,a])=>a.kind==='Texte'&&[video[1].version,'Standard'].includes(a.version)):find('Texte'))||data.text
   const missing=[!video&&'Video',!cover&&'Cover',!text&&'Text'].filter(Boolean)
   const status=data.state&&data.state!=='Automatisch'?data.state:missing.length?missing.join(', ')+' fehlt':'Bereit'
   const row=make('div',table);row.className='releaseRow'
@@ -1267,6 +1277,11 @@ function musicRender(){
  const p=musicData.projects[mId]
  make('h2',head,mView&&p?p.title:'Musikprojekte')
  if(p&&mView){
+  const languages=[...new Set(musicFiles().map(([,a])=>a.lang||'Offen'))]
+  if(!languages.includes(mLang))mLang=languages[0]||'Offen'
+  const lang=make('select',head);lang.title='Sprachfassung'
+  for(const n of languages.length?languages:['Offen'])make('option',lang,({DE:'Deutsch',EN:'Englisch',Offen:'Sprache offen'})[n]||n).value=n
+  lang.value=mLang;lang.onchange=()=>{mLang=lang.value;musicRender()}
   const select=make('select',head)
   for(const [k,v] of Object.entries(musicData.projects))make('option',select,v.title).value=k
   select.value=mId;select.onchange=()=>{mId=select.value;musicRender()}
@@ -1557,12 +1572,16 @@ async function rebuildPeople(){
   return true
  }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
 }
-async function markPerson(index){
+async function markPerson(index,batch=null){
  if(busy||!isShown(index))return notice('Bitte laufenden Vorgang abwarten.')
  const photo=photos[index]
- dialog('Person markieren')
+ dialog(batch?'Ordner einer Person zuordnen':'Person markieren')
  const hint=make('p',panel,'Gesichtsrahmen anklicken oder einen neuen Rahmen ziehen. Die Zuordnung gilt nur für dieses Foto.')
  const stage=make('div',panel);stage.className='markStage'
+ if(batch){
+  stage.style.display='none'
+  hint.textContent=new Set(batch.map(i=>photos[i].folder)).size+' Ordner · '+batch.length+' sichtbare Dateien. Bestehende Personen bleiben erhalten. Keine Dateien werden verschoben.'
+ }
  const image=make('img',stage)
  image.draggable=false;image.src=photo.thumb
  const box=make('div',stage);box.className='markBox';box.hidden=true
@@ -1576,7 +1595,7 @@ async function markPerson(index){
   unlock.onclick=async()=>{
    unlock.disabled=true
    try{
-    grant=await api.authorize_assignment(index,password.value)
+    grant=await api.authorize_assignment(index,password.value,batch)
     password.value=''
     if(!stage.isConnected||!el('modal').open)return
     if(!grant){msg.textContent='Falsches Passwort.';return}
@@ -1610,10 +1629,15 @@ async function markPerson(index){
  const cancel=make('button',buttons,'Abbrechen');cancel.onclick=()=>el('modal').close()
  const save=make('button',buttons,'Person zuordnen');save.className='gold';save.disabled=true
  let start=null,rect=null,working=false
- const frames=photo.faces.filter(f=>f[3]>0&&f[4]>0)
+ const frames=batch?[]:photo.faces.filter(f=>f[3]>0&&f[4]>0)
  function valid(){
   const member=choices.find(e=>+e.id===profile)
   const privacy=member&&(member.muted||hidden.names.includes(member.name.toLowerCase()))
+  if(batch){
+   save.disabled=working||!member;save.textContent='Ordner zuordnen'
+   msg.textContent=privacy?'Die zugeordneten Dateien werden ausgeblendet.':'Bitte eine Person aus der Liste auswählen.'
+   return
+  }
   save.disabled=working||!input.value.trim()
   save.textContent=rect?'Person zuordnen':frames.length?'Gesicht auswählen':'Foto zuordnen'
   msg.textContent=(rect?'':frames.length?'Bitte den passenden Rahmen im Bild anklicken. ':'Zuordnung zum Foto ohne Gesichtsrahmen. ')+(privacy?'Das Foto wird mit diesem Profil ausgeblendet.':'')
@@ -1630,7 +1654,7 @@ async function markPerson(index){
  function place(b,[x,y,w,h]){
   Object.assign(b.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'})
  }
- for(const [g,x,y,w,h,q,manual] of photo.faces){
+ for(const [g,x,y,w,h,q,manual] of (batch?[]:photo.faces)){
   if(!w||!h){
    make('button',panel,(names[g]||'Person '+(g+1))+' – Fotozuordnung entfernen').onclick=()=>submit(g)
    continue
@@ -1679,16 +1703,27 @@ async function markPerson(index){
   working=true;valid()
   try{
    const chosen=choices.find(e=>+e.id===profile)
+   if(batch){
+    if(!chosen)return
+    const result=await api.folder_person(batch,profile,chosen.name,grant)
+    if(result.error){msg.textContent=result.error;return}
+    for(const [id,faces] of Object.entries(result.changes))photos[id].faces=faces
+    if(stage.isConnected)el('modal').close()
+    selected.clear();explicitSelection=false;await refreshLibrary();renderGrid()
+    notice(Object.keys(result.changes).length+' Dateien neu zugeordnet')
+    return
+   }
    const r=await api.manual_person(index,chosen?.name||input.value,rect,remove,profile,replace,grant)
    if(r.error){msg.textContent=r.error;return}
    names=r.names;photo.faces=r.faces
    if(stage.isConnected)el('modal').close()
    await refreshLibrary();draw();notice(remove!==null?'Markierung entfernt':isShown(index)?'Person zugeordnet':'Person zugeordnet · Foto ausgeblendet')
-  }finally{working=false;save.disabled=!input.value.trim()}
+  }finally{working=false;save.disabled=batch?profile===null:!input.value.trim()}
  }
  suggest('')
  function cleanup(){if(el('modal').open&&stage.isConnected)return;grant=null;choices=[];if(stage.isConnected)panel.replaceChildren();el('modal').removeEventListener('close',cleanup)}
  el('modal').addEventListener('close',cleanup)
+ if(batch)return
  const src=await original(index)
  if(src&&stage.isConnected&&!rect&&!start)image.src=src
 }
@@ -1918,6 +1953,14 @@ function showMenu(e){
   item('Fotos zum Ausblenden auswählen …','',()=>{switchSection('Orte',target.dataset.city);notice('Fotos auswählen, dann Rechtsklick → Auswahl ausblenden …')})
  }else if(folder!==undefined){
   if(prefs.nasImport)item('Ordner auf NAS zusammenführen …','',()=>mergeNas(folder))
+  item('Ordner einer Person zuordnen …','',()=>{
+   const folders=new Set([folder])
+   if(explicitSelection&&target.photoIds?.every(i=>selected.has(i)))for(const b of grid.querySelectorAll('[data-folder]')){
+    if(b.photoIds?.every(i=>selected.has(i)))folders.add(b.dataset.folder)
+   }
+   const ids=photos.map((_,i)=>i).filter(i=>isShown(i)&&!inOwn(i)&&folders.has(photos[i].folder))
+   if(ids.length)markPerson(ids[0],ids)
+  })
   item('Ordner ignorieren …','',()=>excludeFolder(null,false,+target.dataset.anchor))
   item('Ordner umbenennen …','',()=>renameEntry(+target.dataset.anchor,true))
   item('GPS für Ordner · Google Maps …','',()=>mapGps(photos.map((_,i)=>i).filter(i=>photos[i].folder===folder&&!inOwn(i))))

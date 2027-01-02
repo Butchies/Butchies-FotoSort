@@ -7,6 +7,20 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_folder_tags(self):
+        self.photo(self.src/"a.jpg")
+        self.photo(self.src/"b.jpg","blue")
+        self.start()
+        self.app.annotate({"2":"Eva","4":"Anna"},[])
+        self.app.manual_person(0,"Eva",[.1,.1,.4,.4],None,2)
+        self.app.hide_person("Anna","4321")
+        grant=self.app.authorize_assignment(0,"4321",[0,1])
+        self.assertIn("error",self.app.folder_person([0],4,"Anna",grant))
+        r=self.app.folder_person([0,1],4,"Anna",grant)
+        self.assertEqual([f[0] for f in r["changes"][0]],[2,4])
+        self.assertEqual(r["changes"][1][0][0],4)
+        self.assertIn("error",self.app.folder_person([0,1],4,"Anna",grant))
+
     def test_muted_assignment_with_and_without_frame(self):
         self.photo(self.src/'a.jpg')
         self.photo(self.src/'b.jpg','blue')
