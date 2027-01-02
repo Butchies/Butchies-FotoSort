@@ -183,6 +183,22 @@ class Studio:
                     recursive=state.get('recursive','1')=='1',recognize=state.get('recognize','1')=='1',
                     names=json.loads(state.get('names','{}')),**self._prefs)
 
+    def remote_album(self,ids=None):
+        import remote_album
+        if not self._busy.acquire(False):return dict(error='Bitte laufenden Vorgang abwarten.')
+        try:
+            with self._db() as db:
+                cfg=self._state(db,'nasImport',None)
+                if not cfg:return dict(error='Bitte zuerst die NAS-Hauptfotothek einrichten.')
+                if ids is not None:
+                    for i in ids:
+                        row=db.execute('SELECT path FROM photos WHERE id=?',(i,)).fetchone()
+                        if not row or not 0<=i<len(self._files) or self._files[i][0]!=Path(row[0]):
+                            return dict(error='Auswahl neu öffnen.')
+                return remote_album.publish(db,Path(cfg['dest']),ids)
+        except Exception as exc:return dict(error=str(exc))
+        finally:self._busy.release()
+
     def music(self,action,args=None):
         import music
         if not self._busy.acquire(False):

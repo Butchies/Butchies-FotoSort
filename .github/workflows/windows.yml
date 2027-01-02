@@ -3,6 +3,31 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  remote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install Flask
+          .venv/bin/python -m unittest -v nas.test_remote
+          sh nas/build.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          bash android/build.sh
+        env:
+          FOTOSORT_KEYSTORE: ${{ secrets.FOTOSORT_KEYSTORE }}
+          STOREPASS: ${{ secrets.FOTOSORT_STOREPASS }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FotoSort-Remote
+          path: |
+            FotoSort-MyCloudEX2Ultra-OS5.bin
+            FotoSort-Android.apk
   camera:
     runs-on: windows-latest
     steps:
@@ -79,7 +104,7 @@ jobs:
           if-no-files-found: error
   release:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, remote]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -87,6 +112,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Butchies-FotoSort-Windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: FotoSort-Remote
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -94,4 +122,4 @@ jobs:
           file=$(find . -name 'Butchies-FotoSort-Setup-*-x64.exe' -print -quit)
           version=$(basename "$file" | sed -E 's/^Butchies-FotoSort-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64.exe$/v\1/')
           if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Musik → Abgleichen ordnet bestehende Titel neu und erstellt geprüfte Kopien unter FotoSort Musikprojekte. Zusätzlichen Speicher einplanen."
+          gh release create "$version" "$file" FotoSort-Android.apk FotoSort-MyCloudEX2Ultra-OS5.bin -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Fernzugriff als Vorschau. Separates WD-OS5-Paket und Android-App. Vor der Einrichtung bitte die Serveranleitung im README lesen."

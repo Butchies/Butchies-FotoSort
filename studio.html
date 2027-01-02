@@ -2289,6 +2289,20 @@ async function reloadConnectedLibrary(){
 function googlePhotos(){settings(6)}
 async function connectionsPanel(result={}){
  const area=make('div',panel);area.className='connections'
+ const remote=make('details',area)
+ make('summary',remote,'Fernzugriff · Android')
+ const ids=explicitSelection?[...selected].filter(i=>isShown(i)&&!inOwn(i)):[]
+ make('p',remote,'Nur markierte NAS-Dateien für 7 Tage teilen. Die Freigabe enthält Originale mit Metadaten und Personennamen. Späteres Ausblenden aktualisiert sie nicht automatisch. Bei Änderungen neu freigeben oder beenden.')
+ const note=make('p',remote)
+ const key=make('input',remote);key.readOnly=true;key.hidden=true;key.onclick=()=>key.select()
+ async function share(list){
+  key.hidden=true;key.value='';note.textContent='NAS wird geprüft …'
+  const r=await api.remote_album(list)
+  note.textContent=r.error||r.message
+  if(r.token){key.value=r.token;key.hidden=false;key.select()}
+ }
+ mb(remote,ids.length+' Dateien freigeben · bisherigen Schlüssel ersetzen',()=>share(ids)).disabled=!ids.length
+ mb(remote,'Freigabe beenden',()=>share(null))
  sonyPanel(area)
  const state=await api.google_status()
  if(!area.isConnected)return

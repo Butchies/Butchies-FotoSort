@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.12 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.13 · Zielversion 1.0.0
+
+## 0.13.13 · Fernzugriff als Vorschau
+[WD-Server installieren, Apache einrichten und Android verbinden](FERNZUGRIFF.md). Eigenständige Android-App und WD-OS5-BIN im Release. Nur explizit freigegebene NAS-Medien, keine Schreiboperationen per App.
 
 ## 0.13.12 · Automatische Musikprojekte
 Musik → Import oder für bestehende Ordner Musik → Abgleichen. In jedem gewählten Musikordner entstehen unter „FotoSort Musikprojekte“ geprüfte Kopien nach Titel / Sprache / Plattform / Version / Art / Bildformat. Dafür zusätzlichen Speicher einplanen. Einstellungen → Musik → Projektordner öffnen. Titelabgleich aus Tags, Dateinamen, Ordnern, lokal erkanntem Covertext und Strukturvergleich mit Covern und Videobildern. Mehrdeutiges unter „Zu prüfen“ per Rechtsklick korrigieren. Manuelle Zuordnungen bleiben erhalten. Nach Änderungen erneut abgleichen. Bereits erzeugte Kopien werden nicht gelöscht oder überschrieben. Der Player verwendet weiterhin die Quelldateien.

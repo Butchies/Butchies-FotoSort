@@ -1,0 +1,13 @@
+Package: FotoSort
+Version: 1.0.0
+Packager: Butchies
+Homepage: https://github.com/Butchies/Butchies-FotoSort
+Description: Butchies FotoSort Android Fernzugriff
+AddonShowName: FotoSort
+AddonUsedPort: 8931
+AddonDefaultPort: 8931
+CenterType: 0
+UserControl: 1
+MinFWVer: 5.00.000
+IndividualFlag: 1
+Hidden: off
