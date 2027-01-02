@@ -1264,6 +1264,17 @@ class Studio:
             with self._db() as db:
                 db.execute('BEGIN IMMEDIATE')
                 names=self._state(db,'names',{})
+                if profile is None:
+                    name=name.strip()
+                    if not name or len(name)>100:return dict(error='Bitte einen Namen eingeben.')
+                    profile=next((int(k) for k,v in names.items() if v.strip().casefold()==name.casefold()),None)
+                    if profile is None:
+                        profile=1+max([-1,*map(int,names),*(g for _,groups in self._files for g in groups)])
+                        names[str(profile)]=name
+                    else:
+                        name=names[str(profile)].strip()
+                        if name.lower() in self._state(db,'muted',[]):
+                            return dict(error='Bitte das ausgeblendete Profil aus der Liste auswählen.')
                 if type(profile)!=int or names.get(str(profile),'').strip()!=name or (not name and not any(profile in groups for _,groups in self._files)):
                     return dict(error='Bitte ein aktuelles Profil aus der Liste wählen.')
                 locked=[] if self._unlocked else self._hidden(db)['names']
@@ -1281,9 +1292,10 @@ class Studio:
                     faces.append([profile,0,0,0,0,0,'manual'])
                     changes[i]=faces
                     db.execute('UPDATE photos SET data=? WHERE id=?',(json.dumps(item),i))
+                if changes:self._set_state(db,'names',names)
             self._assignment=None
             for i,faces in changes.items():self._files[i]=(self._files[i][0],{f[0] for f in faces})
-            return dict(changes=changes)
+            return dict(changes=changes,names=names)
         except ValueError as exc:
             return dict(error=str(exc))
         finally:

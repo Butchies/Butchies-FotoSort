@@ -1,5 +1,8 @@
 # Butchies FotoSort
-Windows-Entwicklungsversion 0.13.10 · Zielversion 1.0.0
+Windows-Entwicklungsversion 0.13.11 · Zielversion 1.0.0
+
+## 0.13.11 · Person für die gesamte Auswahl
+Mehrere Bilder markieren, Rechtsklick auf ein markiertes Bild → Person markieren. Die Anzahl vor der Bestätigung prüfen. Das Profil wird jeder ausgewählten Datei einmal zugeordnet. Bestehende Gesichter bleiben erhalten. Bei einem einzelnen Foto weiterhin direkt den Gesichtsrahmen wählen.
 
 ## 0.13.10 · Namensvorschläge beim Zusammenführen auf dem NAS
 Ordner auswählen und einen Vorschlag mit Ort, mehreren Orten oder eigenem Namen wählen. Von und Bis stammen aus den gültigen Aufnahmedaten der Auswahl und können für den Ordnernamen angepasst werden. Bei einem Tag erscheint das Datum einmal. Fehlende Angaben werden kenntlich gemacht. Die Vorschau zeigt den Zielpfad vor der Bestätigung.

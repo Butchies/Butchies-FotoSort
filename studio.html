@@ -1624,15 +1624,15 @@ async function rebuildPeople(){
   return true
  }finally{busy=false;openButton();el('status').textContent=photos.length+' Fotos'}
 }
-async function markPerson(index,batch=null){
+async function markPerson(index,batch=null,folders=false){
  if(busy||!isShown(index))return notice('Bitte laufenden Vorgang abwarten.')
  const photo=photos[index]
- dialog(batch?'Ordner einer Person zuordnen':'Person markieren')
+ dialog(folders?'Ordner einer Person zuordnen':batch?'Auswahl einer Person zuordnen':'Person markieren')
  const hint=make('p',panel,'Gesichtsrahmen anklicken oder einen neuen Rahmen ziehen. Die Zuordnung gilt nur für dieses Foto.')
  const stage=make('div',panel);stage.className='markStage'
  if(batch){
   stage.style.display='none'
-  hint.textContent=new Set(batch.map(i=>photos[i].folder)).size+' Ordner · '+batch.length+' sichtbare Dateien. Bestehende Personen bleiben erhalten. Keine Dateien werden verschoben.'
+  hint.textContent=(folders?new Set(batch.map(i=>photos[i].folder)).size+' Ordner · ':'')+batch.length+' ausgewählte Dateien. Bestehende Personen bleiben erhalten. Keine Dateien werden verschoben.'
  }
  const image=make('img',stage)
  image.draggable=false;image.src=photo.thumb
@@ -1647,7 +1647,7 @@ async function markPerson(index,batch=null){
   unlock.onclick=async()=>{
    unlock.disabled=true
    try{
-    grant=await api.authorize_assignment(index,password.value,batch)
+    grant=await api.authorize_assignment(batch?.[0]??index,password.value,batch)
     password.value=''
     if(!stage.isConnected||!el('modal').open)return
     if(!grant){msg.textContent='Falsches Passwort.';return}
@@ -1686,8 +1686,8 @@ async function markPerson(index,batch=null){
   const member=choices.find(e=>+e.id===profile)
   const privacy=member&&(member.muted||hidden.names.includes(member.name.toLowerCase()))
   if(batch){
-   save.disabled=working||!member;save.textContent='Ordner zuordnen'
-   msg.textContent=privacy?'Die zugeordneten Dateien werden ausgeblendet.':'Bitte eine Person aus der Liste auswählen.'
+   save.disabled=working||!input.value.trim();save.textContent=folders?'Ordner zuordnen':batch.length+' Dateien zuordnen'
+   msg.textContent=privacy?'Die zugeordneten Dateien werden ausgeblendet.':'Profil wählen oder einen neuen Namen eingeben. Die Zuordnung gilt für ganze Dateien.'
    return
   }
   save.disabled=working||!input.value.trim()
@@ -1756,9 +1756,9 @@ async function markPerson(index,batch=null){
   try{
    const chosen=choices.find(e=>+e.id===profile)
    if(batch){
-    if(!chosen)return
-    const result=await api.folder_person(batch,profile,chosen.name,grant)
+    const result=await api.folder_person(batch,profile,chosen?.name||input.value.trim(),grant)
     if(result.error){msg.textContent=result.error;return}
+    if(result.names)names=result.names
     for(const [id,faces] of Object.entries(result.changes))photos[id].faces=faces
     if(stage.isConnected)el('modal').close()
     selected.clear();explicitSelection=false;await refreshLibrary();renderGrid()
@@ -1770,7 +1770,7 @@ async function markPerson(index,batch=null){
    names=r.names;photo.faces=r.faces
    if(stage.isConnected)el('modal').close()
    await refreshLibrary();draw();notice(remove!==null?'Markierung entfernt':isShown(index)?'Person zugeordnet':'Person zugeordnet · Foto ausgeblendet')
-  }finally{working=false;save.disabled=batch?profile===null:!input.value.trim()}
+  }finally{working=false;save.disabled=!input.value.trim()}
  }
  suggest('')
  function cleanup(){if(el('modal').open&&stage.isConnected)return;grant=null;choices=[];if(stage.isConnected)panel.replaceChildren();el('modal').removeEventListener('close',cleanup)}
@@ -2011,7 +2011,7 @@ function showMenu(e){
     if(b.photoIds?.every(i=>selected.has(i)))folders.add(b.dataset.folder)
    }
    const ids=photos.map((_,i)=>i).filter(i=>isShown(i)&&!inOwn(i)&&folders.has(photos[i].folder))
-   if(ids.length)markPerson(ids[0],ids)
+   if(ids.length)markPerson(ids[0],ids,true)
   })
   item('Ordner ignorieren …','',()=>excludeFolder(null,false,+target.dataset.anchor))
   item('Ordner umbenennen …','',()=>renameEntry(+target.dataset.anchor,true))
@@ -2031,7 +2031,8 @@ function showMenu(e){
   item('GPS für Auswahl · Google Maps …','',()=>mapGps([...selected]))
   if(section==='Ordner')item('Ordner ausblenden …','',()=>hideEvent(album,markedIndex))
   if(!photos[markedIndex].video)item('Foto bearbeiten …','',()=>photoEditor(markedIndex))
-  item('Person markieren','',()=>markPerson(markedIndex))
+  const picked=explicitSelection&&selected.has(markedIndex)?[...selected].filter(isShown):[]
+  item('Person markieren',picked.length>1?picked.length+' Dateien':'',()=>markPerson(markedIndex,picked.length>1?picked:null))
   item('Ort zuordnen','',()=>assignLocation([markedIndex]))
   if(selected.size>1)item('Ort für Auswahl zuordnen','',()=>assignLocation([...selected]))
   if(section==='Ordner'&&album!==null)item('Ort für Ordner zuordnen','',()=>assignLocation(photos.map((_,i)=>i).filter(i=>photos[i].folder===album),album))

@@ -7,6 +7,16 @@ from test_people import unit
 
 
 class ImportTests(unittest.TestCase):
+    def test_batch_person_only_selected(self):
+        for i,c in enumerate(["red","blue","green"]):self.photo(self.src/f"{i}.jpg",c)
+        self.start()
+        r=self.app.folder_person([2,0],None,"Testname")
+        self.assertEqual(set(r["changes"]),{0,2})
+        gid=r["changes"][2][0][0]
+        self.assertEqual(r["names"][str(gid)],"Testname")
+        self.assertNotIn(gid,self.app._files[1][1])
+        self.assertEqual(self.app.folder_person([0,2],gid,"Testname")["changes"],{})
+
     def test_folder_tags(self):
         self.photo(self.src/"a.jpg")
         self.photo(self.src/"b.jpg","blue")
