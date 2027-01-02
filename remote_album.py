@@ -4,7 +4,7 @@ from pathlib import Path
 from contextlib import closing
 
 INDEX='.fotosort-remote.sqlite'
-def publish(db,root,ids):
+def publish(db,root,ids,upload=False):
     root=Path(root)
     def state(key,default):
         row=db.execute('SELECT value FROM state WHERE key=?',(key,)).fetchone()
@@ -12,6 +12,19 @@ def publish(db,root,ids):
     config=state('nasImport',{})
     if not config or Path(config['dest'])!=root or (root/'.butchies-fotosort-id').read_text('ascii')!=config['token']:
         raise ValueError('NAS-Kennung stimmt nicht.')
+    if upload:
+        final=root/'.fotosort-upload.json'
+        if ids is None:
+            final.unlink(missing_ok=True)
+            return dict(message='Handy-Übertragung deaktiviert.')
+        token=secrets.token_urlsafe(24)
+        tmp=root/(final.name+'.'+secrets.token_hex(10))
+        try:
+            with tmp.open('x') as out:
+                json.dump([hashlib.sha256(token.encode()).hexdigest(),int(time.time())+7*86400],out)
+            os.replace(tmp,final)
+        finally:tmp.unlink(missing_ok=True)
+        return dict(token=token,message='Upload-Schlüssel für 7 Tage. In der APK unter Handy-Backup eingeben.')
     final=root/INDEX
     if ids is None:
         final.unlink(missing_ok=True)

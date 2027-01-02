@@ -205,7 +205,34 @@ class Studio:
                     recursive=state.get('recursive','1')=='1',recognize=state.get('recognize','1')=='1',
                     names=json.loads(state.get('names','{}')),**self._prefs)
 
-    def remote_album(self,ids=None):
+    def mobile_activity(self):
+        with self._db() as db:
+            cfg=self._state(db,'nasImport',None)
+        if not cfg:return dict(error='NAS-Hauptfotothek einrichten.')
+        path=Path(cfg['dest'])/'.fotosort-status'/'activity.json'
+        try:
+            if linked(path.parent) or linked(path) or path.stat().st_size>262144:raise ValueError()
+            rows=json.loads(path.read_text('utf8'))
+            if not isinstance(rows,list) or any(not isinstance(r,list) or len(r)!=5 for r in rows):raise ValueError()
+            return dict(rows=rows)
+        except (ValueError,OSError):return dict(error='Noch keine Kontodaten oder NAS nicht erreichbar.')
+
+    def mobile_reset(self,host,email):
+        import urllib.request
+        host=host.strip()
+        if not re.fullmatch(r'[A-Za-z0-9.-]{1,253}',host):return 'Eigenen HTTPS-Servernamen eingeben.'
+        if not any(row[0]==email for row in self.mobile_activity().get('rows',[])):return 'Konto nicht in der Übersicht.'
+        url='https://'+host+':8931/fotosort/account/reset'
+        req=urllib.request.Request(url,json.dumps(dict(email=email)).encode(),{'Content-Type':'application/json'})
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*args):return None
+        try:
+            with urllib.request.build_opener(NoRedirect).open(req,timeout=30) as reply:
+                if json.loads(reply.read(512)).get('ok'):return 'Anfrage angenommen. Postfach prüfen. Neue Mail frühestens nach zwei Minuten.'
+        except (OSError,ValueError,AttributeError):pass
+        return 'Serveradresse und Mailversand prüfen.'
+
+    def remote_album(self,ids=None,upload=False):
         import remote_album
         if not self._busy.acquire(False):return dict(error='Bitte laufenden Vorgang abwarten.')
         try:
@@ -217,7 +244,7 @@ class Studio:
                         row=db.execute('SELECT path FROM photos WHERE id=?',(i,)).fetchone()
                         if not row or not 0<=i<len(self._files) or self._files[i][0]!=Path(row[0]):
                             return dict(error='Auswahl neu öffnen.')
-                return remote_album.publish(db,Path(cfg['dest']),ids)
+                return remote_album.publish(db,Path(cfg['dest']),ids,upload)
         except Exception as exc:return dict(error=str(exc))
         finally:self._busy.release()
 
@@ -1726,7 +1753,10 @@ class Studio:
                 exclusions={Path(x) for x in self._state(db,'excludedFolders',[])}
                 def filtered(parent,recurse,errors):
                     return walk_files(parent,recurse,errors,exclusions)
-                if automatic and root==Path(source) and not self._state(db,'pendingCatalog',False):
+                mobileMarker=Path(dest)/'Handy-Eingang'/'.eingang'
+                try:mobile=mobileMarker.stat().st_mtime_ns
+                except OSError:mobile=None
+                if automatic and mobile==self._state(db,'mobileStamp',None) and root==Path(source) and not self._state(db,'pendingCatalog',False):
                     failures=[]
                     for path in filtered(root,recursive,failures):
                         if self._stop.is_set():
@@ -1844,6 +1874,10 @@ class Studio:
                 self._report('NAS-Fotothek aktualisieren')
                 start=len(self._files)
                 result+=' · '+self._scan(str(nas),'',True,recognize,True,city_for,source_folders,inventory)
+                indexed={f[0] for f in self._files} if mobile else set()
+                if mobile and not self._stop.is_set() and not any(p.parent==mobileMarker.parent and p.suffix.lower() in FORMATS and p not in indexed for p in inventory):
+                    with self._db() as db:
+                        db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('mobileStamp',?)",(json.dumps(mobile),))
                 cities_cache=None
                 if locations and len(self._files)>start and not self._stop.is_set():
                     self._report('Orte ermitteln')

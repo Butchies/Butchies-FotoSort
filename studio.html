@@ -2468,14 +2468,45 @@ async function connectionsPanel(result={}){
  make('p',remote,'Nur markierte NAS-Dateien für 7 Tage teilen. Die Freigabe enthält Originale mit Metadaten und Personennamen. Späteres Ausblenden aktualisiert sie nicht automatisch. Bei Änderungen neu freigeben oder beenden.')
  const note=make('p',remote)
  const key=make('input',remote);key.readOnly=true;key.hidden=true;key.onclick=()=>key.select()
- async function share(list){
+ async function share(list,upload=false){
   key.hidden=true;key.value='';note.textContent='NAS wird geprüft …'
-  const r=await api.remote_album(list)
+  const r=await api.remote_album(list,upload)
   note.textContent=r.error||r.message
   if(r.token){key.value=r.token;key.hidden=false;key.select()}
  }
  mb(remote,ids.length+' Dateien freigeben · bisherigen Schlüssel ersetzen',()=>share(ids)).disabled=!ids.length
  mb(remote,'Freigabe beenden',()=>share(null))
+ make('h3',remote,'Handy-Backup')
+ make('p',remote,'Separater Schlüssel für 7 Tage. Er erlaubt das Sichern auf dem NAS und das Hinzufügen zur Galerie, aber keinen Lesezugriff. Nur auf deinem Handy verwenden.')
+ mb(remote,'Upload-Schlüssel erzeugen oder ersetzen',()=>share([],true))
+ mb(remote,'Handy-Übertragung beenden',()=>share(null,true))
+ const history=make('details',area)
+ make('summary',history,'Unterwegs · Konten und letzte Zugriffe')
+ const host=make('input',history)
+ host.placeholder='Eigener HTTPS-Servername ohne Port'
+ const content=make('div',history)
+ async function activity(){
+  content.textContent='NAS abfragen …'
+  const result=await api.mobile_activity()
+  content.textContent=result.error||''
+  const date=t=>t?new Date(t*1000).toLocaleString('de-DE'):'–'
+  for(const [email,registered,login,visit,end] of result.rows||[]){
+   make('h3',content,email)
+   for(const [label,value] of [['Registriert',registered],['Letzte Anmeldung',login],['Letzter Zugriff',visit],['Sitzung gültig bis',end]])make('p',content,label+' · '+date(value))
+   make('b',content,end*1000>Date.now()?'Aktive Sitzung':'Abgemeldet oder abgelaufen')
+   const info=make('p',content)
+   mb(content,'Passwort zurücksetzen · E-Mail anfordern',async()=>{
+    const server=host.value.trim()
+    if(!server){host.focus();info.textContent='Bitte eigenen Servernamen eintragen.';return}
+    if(!confirm('Über '+server+' ein einmaliges Startpasswort an '+email+' senden? Es gilt eine Stunde.'))return
+
+    info.textContent='Anfrage läuft …'
+    info.textContent=await api.mobile_reset(server,email)
+   })
+  }
+ }
+ history.ontoggle=()=>{if(history.open)activity()}
+ mb(history,'Aktualisieren',activity)
  sonyPanel(area)
  const state=await api.google_status()
  if(!area.isConnected)return

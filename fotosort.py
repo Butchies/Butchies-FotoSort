@@ -10,7 +10,7 @@ from PIL import Image, ImageOps
 
 NAME = "Butchies FotoSort"
 RAW = set(".nef .cr2 .cr3 .arw .dng .raf .orf .rw2".split())
-FORMATS = VIDEOS | RAW | set(".jpg .jpeg .heic .png .tif .tiff".split())
+FORMATS = VIDEOS | RAW | set(".jpg .jpeg .webp .heic .png .tif .tiff".split())
 MODELS = Path(__file__).resolve().parent / "models"
 
 

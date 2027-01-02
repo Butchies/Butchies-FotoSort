@@ -114,6 +114,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Butchies-FotoSort-Windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: FotoSort-Remote
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -121,4 +124,4 @@ jobs:
           file=$(find . -name 'Butchies-FotoSort-Setup-*-x64.exe' -print -quit)
           version=$(basename "$file" | sed -E 's/^Butchies-FotoSort-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64.exe$/v\1/')
           if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$version" "$file" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Fortschritt mit Prozent je Schritt. Fehlende Orte nach Datum und Ordner prüfen, GPS einmalig online abgleichen."
+          gh release create "$version" "$file" FotoSort-Android.apk FotoSort-MyCloudEX2Ultra-OS5.bin -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Butchies FotoSort $version" --notes "Unterwegs 1.1 · Android, NAS und Windows Home. Separates Handy-Backup und Galerie-Übertragung. Mail-Anmeldung nach NAS-Konfiguration laut FERNZUGRIFF.md."
