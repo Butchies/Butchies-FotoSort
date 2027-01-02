@@ -70,3 +70,60 @@ class TestMusic(unittest.TestCase):
         a=next(v for v in self.m.data['assets'].values() if v['name']=='Cover.png')
         self.assertEqual(self.m.data['projects'][a['project']]['title'],'No Way Back')
         self.assertEqual(a['lang'],'DE')
+
+    def test_project_tree_and_migration(self):
+        import shutil
+        from unittest.mock import patch
+        from music_sort import OUTPUT
+        for d in ['MP3','WAV','Videos','Bilder']:(self.src/d).mkdir()
+        wav=self.src/'WAV'/'No_Way_Back_DE.wav'
+        shutil.copyfile(self.wav,wav)
+        mp3=self.src/'MP3'/'Butchies Groove - No Way Back (1).mp3'
+        import av
+        with av.open(str(mp3),'w') as c:
+            stream=c.add_stream('mp3',rate=44100)
+            frame=av.AudioFrame(format='s16',layout='mono',samples=44100)
+            frame.sample_rate=44100
+            for plane in frame.planes:plane.update(bytes(plane.buffer_size))
+            for packet in stream.encode(frame):c.mux(packet)
+            for packet in stream.encode():c.mux(packet)
+        im=Image.effect_noise((16,12),90).convert('RGB').resize((160,120))
+        im.save(self.src/'Bilder'/'IMG_1234.png')
+        video=self.src/'Videos'/'No-Way-Back_YouTube_4K_30fps_EN.mp4'
+        with av.open(str(video),'w') as c:
+            st=c.add_stream('mpeg4',rate=5)
+            st.width,st.height=im.size
+            for packet in st.encode(av.VideoFrame.from_image(im)):c.mux(packet)
+            for packet in st.encode():c.mux(packet)
+        with patch.object(music,'cover_text',return_value=''):
+            self.m.scan(self.src)
+        rows=self.m.data['assets']
+        self.assertEqual(len(self.m.data['projects']),1,self.m.data['projects'])
+        self.assertEqual(next(a for a in rows.values() if a['name']=='IMG_1234.png')['reason'],'Bildvergleich')
+        for a in rows.values():
+            dest=Path(a['copy'])
+            self.assertTrue(dest.is_relative_to(self.src/OUTPUT/'No Way Back'))
+            self.assertEqual(dest.read_bytes(),Path(a['path']).read_bytes())
+        key=next(k for k,a in rows.items() if a['name']==mp3.name)
+        rows[key]['project']=self.m.project('MP3')
+        self.assertIn('0 kopiert',self.m.scan(self.src))
+        self.assertEqual(len(rows),7)
+        self.assertEqual(len(self.m.data['projects']),1)
+
+    def test_conflict_and_existing_copy(self):
+        import shutil
+        from unittest.mock import patch
+        shutil.copyfile(self.wav,self.src/'Other Title.wav')
+        Image.new('RGB',(90,160),'green').save(self.src/'Other Title.png')
+        with patch.object(music,'cover_text',return_value='No Way Back'):
+            self.m.scan(self.src)
+        rows=self.m.data['assets']
+        a=next(x for x in rows.values() if x['name']=='Other Title.png')
+        self.assertEqual(self.m.data['projects'][a['project']]['title'],'Zu prüfen')
+        self.assertNotIn('copy',a)
+        song=next(x for x in rows.values() if x['name']==self.wav.name)
+        first=Path(song['copy'])
+        first.write_bytes(b'changed')
+        self.m.scan(self.src)
+        self.assertEqual(first.read_bytes(),b'changed')
+        self.assertEqual(Path(song['copy']).read_bytes(),self.wav.read_bytes())

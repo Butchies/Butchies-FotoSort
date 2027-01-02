@@ -6,7 +6,9 @@ import av
 from PIL import Image
 from videomedia import VIDEOS
 
-AUDIO={'.mp3','.aac','.flac','.m4a','.ogg','.opus','.wav','.wma'}
+from music_sort import OUTPUT,organize,visuals
+
+AUDIO={'.wave','.mp3','.aac','.flac','.m4a','.ogg','.opus','.wav','.wma'}
 PICTURES={'.jpg','.jpeg','.png','.webp','.bmp'}
 TYPES={**dict.fromkeys(AUDIO,'Audio'),**dict.fromkeys(VIDEOS,'Videos'),
        **dict.fromkeys(PICTURES,'Cover'),'.srt':'Untertitel','.vtt':'Untertitel',
@@ -184,6 +186,8 @@ class Music:
         return key
     def scan(self,root,project='',files=None):
         root=root.resolve(strict=True)
+        if OUTPUT.casefold() in (x.casefold() for x in root.parts):
+            raise ValueError('Bitte den ursprünglichen Musikordner auswählen.')
         if not root.is_dir() or root==root.parent:
             raise ValueError('Einen Musikordner auswählen.')
         if project and project not in self.data['projects']:raise ValueError('Projekt fehlt.')
@@ -195,7 +199,7 @@ class Music:
         count=errors=0
         def walk():
             for parent,dirs,names in os.walk(root):
-                dirs[:]=[d for d in dirs if d.lower() not in ('ausgeblendet','_fotosort_papierkorb') and not (Path(parent)/d).is_symlink() and not getattr(Path(parent)/d,'is_junction',lambda:False)()]
+                dirs[:]=[d for d in dirs if d.lower() not in ('ausgeblendet','_fotosort_papierkorb',OUTPUT.casefold()) and not (Path(parent)/d).is_symlink() and not getattr(Path(parent)/d,'is_junction',lambda:False)()]
                 for name in names:yield Path(parent)/name
         for p in (walk() if files is None else files):
             if p.suffix.lower() not in TYPES or p.is_symlink():continue
@@ -204,11 +208,12 @@ class Music:
                 stat=p.stat()
                 stamp=str((stat.st_size,stat.st_mtime_ns))
                 old=existing.get(p)
-                if old and assets[old]['stamp']==stamp and 'lang' in assets[old] and not (self.data.get('ocr',True) and assets[old]['kind']=='Cover' and 'ocr' not in assets[old] and not assets[old].get('ocrFailed')):
+                if old and 'visual' in assets[old] and assets[old]['stamp']==stamp and 'lang' in assets[old] and not (self.data.get('ocr',True) and assets[old]['kind']=='Cover' and 'ocr' not in assets[old] and not assets[old].get('ocrFailed')):
                     if project:self.reassign(old,project)
                     continue
                 title,version,platform=classify(p,root)
                 info=details(p)
+                info.update(root=str(root),visual=visuals(p,TYPES[p.suffix.lower()]))
                 if info.get('title') and title=='Zu prüfen':title=info['title']
                 if title=='Zu prüfen' and not re.fullmatch(GENERIC,words(root.name),re.I) and not project:
                     title=classify(root,root.parent)[0]
@@ -238,18 +243,8 @@ class Music:
                 count+=1
             except (OSError,ValueError):
                 errors+=1
-        # Match only an unambiguous known title. Never change a manual assignment.
-        projects=self.data['projects']
-        titles={k:words(r['title']).casefold() for k,r in projects.items() if r['title']!='Zu prüfen'}
-        for key,a in assets.items():
-            if not self.data.get('ocr',True) or not a.get('ocr') or a.get('manual'):continue
-            text=' '+words(a['ocr']).casefold()+' '
-            hits=[k for k,t in titles.items() if len(t)>=5 and ' '+t+' ' in text]
-            if len(hits)==1 and hits[0]!=a['project']:
-                if projects[a['project']]['title']=='Zu prüfen':
-                    self.reassign(key,hits[0],False)
-                else:a['hint']=hits[0]
-        return f'{count} neu oder geändert · {errors} Fehler'
+        result=organize(self,root)
+        return f'{count} neu oder geändert · {errors} Fehler · {result}'
     def reassign(self,k,pid,manual=True):
         projects=self.data['projects']
         if pid not in projects:raise ValueError('Projekt fehlt.')
@@ -304,6 +299,7 @@ class Music:
             self.data.update(artist=args['artist'].strip() or 'Butchies Groove',view=int(args['view'])%3,hover=bool(args['hover']))
         elif action=='create':
             pid=self.project(args['title'])
+            projects[pid]['created']=True
         elif action=='project':
             r=projects[pid]
             for field in ('cover','main'):

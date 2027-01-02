@@ -106,7 +106,7 @@ def walk_files(root,recursive,failed,excluded=()):
     if any(root.is_relative_to(x) for x in excluded):
         return
     for folder,dirs,names in os.walk(root,onerror=failed.append):
-        dirs[:]=[d for d in dirs if Path(folder)/d not in excluded and not archived_path(Path(folder)/d) and not linked(Path(folder)/d)]
+        dirs[:]=[d for d in dirs if d.casefold()!='fotosort musikprojekte' and Path(folder)/d not in excluded and not archived_path(Path(folder)/d) and not linked(Path(folder)/d)]
         for name in names:
             if not linked(Path(folder)/name):
                 yield Path(folder)/name
@@ -220,7 +220,25 @@ class Studio:
                                 raise ValueError('Bitte außerhalb des Fotoeingangs exportieren.')
                             msg='Gespeichert · '+songs.export(pid,root,action=='zip')
             elif action=='rescan':
-                msg=' · '.join(songs.scan(Path(p)) for p in list(songs.data['roots'])) or 'Bitte zuerst einen Musikordner importieren.'
+                with self._db() as db:
+                    cfg=self._state(db,'nasImport',None)
+                inbox=Path(cfg['source']).resolve() if cfg else None
+                results=[]
+                for path in list(songs.data['roots']):
+                    try:
+                        root=Path(path).resolve(strict=True)
+                        if inbox and (root.is_relative_to(inbox) or inbox.is_relative_to(root)):
+                            raise ValueError('Überschneidung mit Fotoeingang')
+                        results.append(songs.scan(root))
+                    except (ValueError,OSError) as exc:results.append(f'{path} · {exc}')
+                msg=' · '.join(results) or 'Bitte zuerst einen Musikordner importieren.'
+            elif action=='output':
+                root=Path(args['root'])
+                if str(root) not in songs.data['roots']:raise ValueError('Unbekannter Musikordner.')
+                path=root/music.OUTPUT
+                if not path.is_dir() or path.resolve()!=path:raise ValueError('Noch keine Projektkopien. Bitte zuerst abgleichen.')
+                os.startfile(str(path))
+                return {}
             elif action=='show':
                 p=songs.file(args['key'])
                 subprocess.Popen([str(Path(os.environ['SystemRoot'])/'explorer.exe'),'/select,',str(p)])
